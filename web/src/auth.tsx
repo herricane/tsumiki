@@ -110,9 +110,9 @@ function Landing({ go }: { go: (v: View) => void }) {
           </div>
         </section>
         <section className="mt-20 border-t border-[var(--border)] py-10">
-          <p className="jp-serif text-2xl font-semibold">30 课 · 394 题 · 五十音到て形</p>
+          <p className="jp-serif text-2xl font-semibold">66 课 · 969 题 · 五十音到 N5 全程</p>
           <p className="mt-2 max-w-2xl leading-relaxed text-[var(--dim)]">
-            假名、判断句、形容词、动词ます形与て形、许可与禁止、经历表达——按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。
+            假名、判断句、形容词、动词活用、比较、授受与自他——N5 词汇 674 词全覆盖，按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。
           </p>
           <button type="button" onClick={() => go("register")}
             className="hvr-primary mt-8 min-h-12 bg-[var(--accent)] px-8 py-3.5 text-base font-medium text-[var(--on-accent)]">
