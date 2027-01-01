@@ -16,5 +16,18 @@ export default defineConfig({
     // Course content (content.json / strokes.json) and the audio sprite
     // ship with the bundle; the sprite is emitted as a separate asset.
     chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        // Split stable vendor + course-data chunks from app code: with
+        // immutable /assets caching, a code-only deploy no longer makes
+        // returning visitors redownload React or the 900KB course JSON.
+        manualChunks(id) {
+          if (id.includes("node_modules")) return "vendor";
+          if (id.endsWith("content.json") || id.endsWith("audio-manifest.json"))
+            return "course-data";
+          return undefined;
+        },
+      },
+    },
   },
 });

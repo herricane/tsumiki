@@ -4,7 +4,7 @@
 // covers; without stroke data it falls back to self-assessment.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { strokesFor, type StrokeData } from "./content";
+import { loadStrokes, type StrokeData } from "./strokes";
 
 const SIZE = 300; // CSS px, square
 
@@ -111,7 +111,18 @@ export function WritingPad({
   // Fired when the learner wipes the pad to write again.
   onClear?: () => void;
 }) {
-  const data = strokesFor(char);
+  const [data, setData] = useState<StrokeData | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    loadStrokes()
+      .then((all) => {
+        if (!cancelled) setData(all[char] ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [char]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
   const lastPoint = useRef<Point | null>(null);

@@ -58,6 +58,7 @@ import {
 import { playLevelUp, playPerfect, playUnlock, playCorrect } from "./sfx";
 import {
   KP_CATALOG,
+  KP_CATALOG_HASH,
   buildReviewRaws,
   dueEntries,
   interleaveEntries,
@@ -70,6 +71,13 @@ import {
   type ReviewEntry,
 } from "./srs";
 import type { SrsResult } from "./storage";
+import {
+  catalogSyncedHash,
+  forgetAuth,
+  loadSnapshot,
+  markCatalogSynced,
+  saveSnapshot,
+} from "./snapshot";
 
 // One title size for a lesson wherever it headlines — the home focal
 // area and the lesson page itself. They used to differ by 2px on
@@ -241,7 +249,33 @@ export function App() {
   // playback on the first tap, and surface any playback failure as a
   // visible toast instead of silent no-sound.
   useEffect(() => {
-    preloadJaAudio();
+    // The sprite is 19MB with no Range support on the asset host, so
+    // preloading it on entry saturates the connection while progress
+    // loads. Defer to idle time (and skip metered/slow links); the
+    // first tap still unlocks/loads it, and immutable caching means
+    // the download happens once per audio version.
+    const conn = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    let idleId: number | undefined;
+    let timerId: number | undefined;
+    if (!conn?.saveData && (!conn?.effectiveType || conn.effectiveType === "4g")) {
+      const ric = (
+        window as Window & {
+          requestIdleCallback?: (
+            cb: () => void,
+            opts?: { timeout: number },
+          ) => number;
+        }
+      ).requestIdleCallback;
+      if (ric) {
+        idleId = ric(() => preloadJaAudio(), { timeout: 5000 });
+      } else {
+        timerId = window.setTimeout(preloadJaAudio, 3000);
+      }
+    }
     const unlock = () => unlockJaAudio();
     window.addEventListener("pointerdown", unlock);
     onJaSpeechError((message) => {
@@ -255,22 +289,37 @@ export function App() {
       );
     });
     return () => {
+      if (idleId !== undefined) window.cancelIdleCallback(idleId);
+      if (timerId !== undefined) window.clearTimeout(timerId);
       window.removeEventListener("pointerdown", unlock);
       onJaSpeechError(null);
     };
   }, []);
 
+  // Stale-while-revalidate: render the last snapshot instantly, refresh
+  // from the server in the background, save the fresh state for next
+  // entry. The KP catalog (~70KB upload) is only sent when its hash
+  // differs from what this browser last synced for this account.
+  const snapshot = useMemo(loadSnapshot, []);
   const state = useQuery({
     queryKey: ["progress"],
-    queryFn: () =>
-      progressStore.getState({
+    initialData: snapshot?.data,
+    initialDataUpdatedAt: snapshot?.at,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const sendCatalog = catalogSyncedHash() !== KP_CATALOG_HASH;
+      const data = await progressStore.getState({
         localDate: localDateString(),
         units: UNITS.map((u) => ({
           unitId: u.id,
           lessonIds: u.lessons.map((l) => l.id),
         })),
-        catalog: KP_CATALOG,
-      }),
+        catalog: sendCatalog ? KP_CATALOG : undefined,
+      });
+      if (sendCatalog) markCatalogSynced(KP_CATALOG_HASH);
+      saveSnapshot(data);
+      return data;
+    },
   });
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["progress"] });
@@ -504,7 +553,7 @@ export function App() {
       {state.isPending && (
         <p className="px-4 py-20 text-center text-[var(--dim)]">正在加载进度…</p>
       )}
-      {state.error && (
+      {state.error && !state.data && (
         <div className="px-4 py-20 text-center">
           <p className="text-[var(--dim)]">进度加载失败。</p>
           <button
@@ -1072,6 +1121,7 @@ function Home({
         <button
           type="button"
           onClick={() => {
+            forgetAuth();
             void apiPost("/api/auth/logout", {})
               .catch(() => {})
               .then(() => window.location.reload());
@@ -2289,6 +2339,7 @@ function SettingsView({
           <button
             type="button"
             onClick={() => {
+              forgetAuth();
               void apiPost("/api/auth/logout", {})
                 .catch(() => {})
                 .then(() => window.location.reload());

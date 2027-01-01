@@ -7,7 +7,6 @@
 // schema drops in without UI changes.
 
 import contentJson from "./content.json";
-import strokesJson from "./strokes.json";
 
 export interface NewWord {
   word: string;
@@ -251,29 +250,7 @@ export function nextLessonId(lessonId: string): string | null {
   return ALL_LESSONS[idx + 1]?.id ?? null;
 }
 
-// ---- Stroke data (KanjiVG) ----
-
-export interface StrokeData {
-  viewBox: string;
-  paths: string[];
-}
-
-const STROKES: Record<string, StrokeData> = (() => {
-  const out: Record<string, StrokeData> = {};
-  const root = rec(strokesJson as unknown);
-  for (const [char, v] of Object.entries(root)) {
-    const r = rec(v);
-    const paths = strArray(r.paths);
-    if (paths.length > 0) {
-      out[char] = { viewBox: str(r.viewBox) || "0 0 109 109", paths };
-    }
-  }
-  return out;
-})();
-
-export function strokesFor(char: string): StrokeData | null {
-  return STROKES[char] ?? null;
-}
+// Stroke paths live in strokes.ts (lazy chunk, writing pad only).
 
 // ---- Exercise normalization ----
 

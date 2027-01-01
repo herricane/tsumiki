@@ -8,21 +8,35 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiGet, apiPost } from "./api";
 import { HomeIcon } from "./icons";
+import {
+  clearSnapshot,
+  forgetAuth,
+  rememberAuth,
+  rememberedEmail,
+} from "./snapshot";
 
 interface Me {
   user: { id: string; email: string };
 }
 
 export function AuthGate({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<"loading" | "in" | "out">("loading");
+  // Optimistic: a browser that was signed in renders the app (and fires
+  // /api/state) immediately, in parallel with the session check, instead
+  // of serializing me -> state behind a spinner on every entry. A failed
+  // check drops to the signed-out pages and wipes the local snapshot.
+  const [state, setState] = useState<"loading" | "in" | "out">(() =>
+    rememberedEmail() ? "in" : "loading",
+  );
 
   useEffect(() => {
     let cancelled = false;
     apiGet<Me>("/api/auth/me")
-      .then(() => {
+      .then((me) => {
+        rememberAuth(me.user.email);
         if (!cancelled) setState("in");
       })
       .catch(() => {
+        forgetAuth();
         if (!cancelled) setState("out");
       });
     return () => {
@@ -158,6 +172,7 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
       await apiPost(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
         email: email.trim(), password,
       });
+      rememberAuth(email);
       window.location.reload();
     });
   }
@@ -165,6 +180,7 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
   function useLoginLink() {
     void run(async () => {
       await apiPost("/api/auth/login-link", { token });
+      clearSnapshot();
       // Drop the spent token from the address bar before reloading.
       window.history.replaceState(null, "", window.location.pathname);
       window.location.reload();

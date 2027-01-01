@@ -639,7 +639,14 @@ async function syncKnowledgeCatalog(
   localDate: string,
 ): Promise<void> {
   if (catalog.length === 0) return;
-  const completed = await completedLessonIds(db, userId);
+  const [completed, existing] = await Promise.all([
+    completedLessonIds(db, userId),
+    all<{ kp_id: string }>(
+      db,
+      "SELECT kp_id FROM knowledge_points WHERE user_id = ?",
+      userId,
+    ),
+  ]);
   const lessonIndex = new Map<string, number>();
   for (const item of catalog) {
     const prev = lessonIndex.get(item.lessonId);
@@ -652,11 +659,6 @@ async function syncKnowledgeCatalog(
     .sort((a, b) => (lessonIndex.get(a) ?? 0) - (lessonIndex.get(b) ?? 0));
   const batchOffset = new Map(completedInOrder.map((id, i) => [id, i]));
 
-  const existing = await all<{ kp_id: string }>(
-    db,
-    "SELECT kp_id FROM knowledge_points WHERE user_id = ?",
-    userId,
-  );
   const existingIds = new Set(existing.map((r) => r.kp_id));
   const catalogIds = new Set(catalog.map((c) => c.kpId));
 
@@ -812,14 +814,34 @@ export async function getState(
   const prog = await ensureProgress(db, userId);
   const localDate = args.localDate ?? todayUtc();
   if (args.catalog) await syncKnowledgeCatalog(db, userId, args.catalog, localDate);
-  const lessons = await all<{
-    lesson_id: string;
-    status: "completed" | "skipped";
-    best_score: number;
-    best_total: number;
-    attempts: number;
-  }>(db, "SELECT * FROM lesson_status WHERE user_id = ?", userId);
-  const todayXp = args.localDate ? await dailyXpFor(db, userId, args.localDate) : 0;
+  // Independent reads in one parallel batch: this endpoint is the entry
+  // screen, and D1 round trips used to stack up serially (~10 deep).
+  const [lessons, todayXp, kpRows, unitTestRows, mastered, mistakeCount] =
+    await Promise.all([
+      all<{
+        lesson_id: string;
+        status: "completed" | "skipped";
+        best_score: number;
+        best_total: number;
+        attempts: number;
+      }>(db, "SELECT * FROM lesson_status WHERE user_id = ?", userId),
+      args.localDate ? dailyXpFor(db, userId, args.localDate) : Promise.resolve(0),
+      all<KpRow>(
+        db,
+        "SELECT * FROM knowledge_points WHERE user_id = ? ORDER BY due_date, stage",
+        userId,
+      ),
+      all<{
+        unit_id: string;
+        best_score: number;
+        best_total: number;
+        attempts: number;
+        last_score: number;
+        last_total: number;
+      }>(db, "SELECT * FROM unit_tests WHERE user_id = ?", userId),
+      masteredCounts(db, userId),
+      remainingMistakes(db, userId),
+    ]);
 
   const completed = new Set(
     lessons.filter((l) => l.status === "completed").map((l) => l.lesson_id),
@@ -827,12 +849,15 @@ export async function getState(
   const completedUnits = (args.units ?? []).filter((u) =>
     unitIsComplete(u.lessonIds, completed),
   );
-  const newlyCompletedUnitIds: string[] = [];
-  for (const unit of completedUnits) {
-    if (await claimUnitCelebration(db, userId, unit.unitId)) {
-      newlyCompletedUnitIds.push(unit.unitId);
-    }
-  }
+  const claimResults = await Promise.all(
+    completedUnits.map(async (unit) => ({
+      unitId: unit.unitId,
+      claimed: await claimUnitCelebration(db, userId, unit.unitId),
+    })),
+  );
+  const newlyCompletedUnitIds = claimResults
+    .filter((r) => r.claimed)
+    .map((r) => r.unitId);
   const newlyPromotedAchievements = await syncAchievements(db, userId, {
     combo: prog.best_combo,
     streak: Math.max(prog.best_streak, prog.streak),
@@ -853,20 +878,6 @@ export async function getState(
     unlocked_at: number;
     updated_at: number;
   }>(db, "SELECT * FROM achievements WHERE user_id = ?", userId);
-  const kpRows = await all<KpRow>(
-    db,
-    "SELECT * FROM knowledge_points WHERE user_id = ? ORDER BY due_date, stage",
-    userId,
-  );
-  const unitTestRows = await all<{
-    unit_id: string;
-    best_score: number;
-    best_total: number;
-    attempts: number;
-    last_score: number;
-    last_total: number;
-  }>(db, "SELECT * FROM unit_tests WHERE user_id = ?", userId);
-  const mastered = await masteredCounts(db, userId);
   const level = levelForXp(prog.xp);
   return {
     xp: prog.xp,
@@ -882,7 +893,7 @@ export async function getState(
       bestTotal: l.best_total,
       attempts: l.attempts,
     })),
-    mistakeCount: await remainingMistakes(db, userId),
+    mistakeCount,
     dailyGoalXp: prog.daily_goal_xp,
     soundEnabled: prog.sound_enabled !== 0,
     romajiPref: prog.romaji_pref,

@@ -134,6 +134,16 @@ export const KP_CATALOG = KNOWLEDGE_POINTS.map((kp) => ({
   lessonIndex: kp.lessonIndex,
 }));
 
+// Content hash of the catalog: /api/state only needs the full catalog
+// when it changed since this browser last synced it (it is ~70KB of
+// upload on every entry otherwise).
+export const KP_CATALOG_HASH = (() => {
+  const s = JSON.stringify(KP_CATALOG);
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return `${KP_CATALOG.length}:${h.toString(36)}`;
+})();
+
 export function lessonIndexOf(lessonId: string): number {
   return ALL_LESSONS.findIndex((l) => l.id === lessonId);
 }
