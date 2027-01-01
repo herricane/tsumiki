@@ -190,3 +190,4 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 ### 用 Workers Builds 从 GitHub 自动部署（推荐）
 
 在 Cloudflare 控制台 Workers & Pages → tsumiki → Settings → Build 里连接本仓库，构建命令 `npm run build`、部署命令 `npm run deploy`。之后每次推送到 `main` 自动上线。`AUTH_SECRET` 用 `wrangler secret put AUTH_SECRET` 设置一次即可，后续部署会保留。
+
