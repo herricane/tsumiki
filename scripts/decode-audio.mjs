@@ -13,3 +13,13 @@ if (!existsSync(mp3)) {
 } else {
   console.log("web/src/assets/ja-audio.mp3 already exists");
 }
+
+// Restore favicon PNGs from base64 text (same text-only constraint).
+for (const name of ["apple-touch-icon.png","icon-192.png","icon-512.png","favicon-32.png"]) {
+  const png = new URL(`../web/public/${name}`, import.meta.url);
+  const b64f = new URL(`../web/public/${name}.b64`, import.meta.url);
+  if (!existsSync(png) && existsSync(b64f)) {
+    writeFileSync(png, Buffer.from(readFileSync(b64f, "utf8"), "base64"));
+    console.log(`Wrote web/public/${name}`);
+  }
+}
