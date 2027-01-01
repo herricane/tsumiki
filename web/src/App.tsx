@@ -887,10 +887,6 @@ function saveUnitExpanded(state: Record<string, boolean>) {
   }
 }
 
-// Auto-scroll to the current lesson only on the first home mount of
-// the app session; returning from a lesson/settings keeps the place.
-let homeAutoScrolled = false;
-
 function Home({
   data,
   onOpenLesson,
@@ -1000,15 +996,8 @@ function Home({
     target?.scrollIntoView({ block: "center", behavior });
   };
 
-  // First home open of the session lands on the current lesson node.
-  useEffect(() => {
-    if (homeAutoScrolled || !currentLessonId) return;
-    homeAutoScrolled = true;
-    const raf = requestAnimationFrame(() => scrollToCurrent("auto"));
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentLessonId]);
-
+  // No auto-scroll on first home open: land at the page top so the
+  // review entry stays visible; "回到当前课" jumps to the node on tap.
   // "回到当前课" appears once the current node is well off screen.
   useEffect(() => {
     if (!currentLessonId) {
