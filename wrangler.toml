@@ -1,0 +1,24 @@
+# Tsumiki · 積み木 — root config for Cloudflare Workers Builds (Git integration).
+# Build command: npm run build   Deploy command: npm run deploy
+name = "tsumiki"
+main = "worker/src/index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[assets]
+directory = "web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tsumiki"
+database_id = "3dcfcdab-26c3-42b9-a468-49d39ec55538"
+
+[vars]
+APP_NAME = "Tsumiki · 積み木"
+ALLOWED_EMAILS = "xu6648@gmail.com"
+
+[observability]
+enabled = true

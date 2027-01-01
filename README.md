@@ -85,7 +85,7 @@ npx wrangler d1 execute tsumiki --local --file=login-link.sql
    npx wrangler d1 create tsumiki
    ```
 
-   把输出的 `database_id` 填进 `wrangler.toml`（替换 `REPLACE_WITH_D1_DATABASE_ID`）。
+   把输出的 `database_id` 填进根目录与 `worker/` 的 `wrangler.toml`。
 
 2. **建表**
 
@@ -186,3 +186,7 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 ## 部署包（deploy-bundle/）
 
 `deploy-bundle/` 是预构建的部署包：打包好的 Worker（`worker.js`）、静态资产清单（`manifest.json`，含每个资产的哈希/大小/内容类型）与资产的 base64 文本。它让无法直接上传二进制的环境也能通过拉取仓库完成部署；正常用 wrangler 部署时不需要它。音频精灵同理以 `web/src/assets/ja-audio.mp3.b64.parts/` 文本形式存放，克隆后运行 `node scripts/decode-audio.mjs` 还原。
+
+### 用 Workers Builds 从 GitHub 自动部署（推荐）
+
+在 Cloudflare 控制台 Workers & Pages → tsumiki → Settings → Build 里连接本仓库，构建命令 `npm run build`、部署命令 `npm run deploy`。之后每次推送到 `main` 自动上线。`AUTH_SECRET` 用 `wrangler secret put AUTH_SECRET` 设置一次即可，后续部署会保留。

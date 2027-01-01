@@ -28,7 +28,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "tsumiki"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "3dcfcdab-26c3-42b9-a468-49d39ec55538"
 
 [vars]
 APP_NAME = "Tsumiki · 積み木"

@@ -1,0 +1,9 @@
+{
+  "name": "tsumiki",
+  "private": true,
+  "version": "0.4.0",
+  "scripts": {
+    "build": "node scripts/decode-audio.mjs && cd web && npm install && npm run build && cd ../worker && npm install",
+    "deploy": "cd worker && npx wrangler deploy --config ../wrangler.toml"
+  }
+}
