@@ -18,7 +18,6 @@ database_id = "3dcfcdab-26c3-42b9-a468-49d39ec55538"
 
 [vars]
 APP_NAME = "Tsumiki · 積み木"
-ALLOWED_EMAILS = "xu6648@gmail.com"
 
 [observability]
 enabled = true

@@ -27,7 +27,12 @@ import { z } from "zod";
 import {
   AuthError,
   clearSessionCookie,
+  loginPassword,
   logout,
+  oauthCallback,
+  oauthProviders,
+  oauthStart,
+  register,
   requestOtp,
   requireUser,
   useLoginLink,
@@ -91,6 +96,7 @@ const verifySchema = z.object({
   code: z.string().regex(/^\d{6}$/),
 });
 const loginLinkSchema = z.object({ token: z.string().min(1).max(200) });
+const passwordSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(200) });
 
 async function handleApi(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -123,6 +129,24 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       const { token } = await parseBody(request, loginLinkSchema);
       const { user, cookie } = await useLoginLink(env, token);
       return json({ ok: true, user }, 200, { "set-cookie": cookie });
+    }
+    if (path === "/api/auth/register" && method === "POST") {
+      const { email, password } = await parseBody(request, passwordSchema);
+      const { user, cookie } = await register(env, email, password);
+      return json({ ok: true, user }, 200, { "set-cookie": cookie });
+    }
+    if (path === "/api/auth/login" && method === "POST") {
+      const { email, password } = await parseBody(request, passwordSchema);
+      const { user, cookie } = await loginPassword(env, email, password);
+      return json({ ok: true, user }, 200, { "set-cookie": cookie });
+    }
+    if (path === "/api/auth/providers" && method === "GET") {
+      return json(oauthProviders(env));
+    }
+    const oauthMatch = path.match(/^\/api\/auth\/oauth\/(google|github)(\/callback)?$/);
+    if (oauthMatch && method === "GET") {
+      const provider = oauthMatch[1] as "google" | "github";
+      return oauthMatch[2] ? oauthCallback(env, provider, request) : oauthStart(env, provider, url.origin);
     }
     if (path === "/api/auth/logout" && method === "POST") {
       await logout(env, request);

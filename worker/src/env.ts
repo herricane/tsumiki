@@ -1,8 +1,10 @@
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
-  /** Comma-separated sign-in allowlist. */
-  ALLOWED_EMAILS?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
   APP_NAME?: string;
   /** Secret: HMAC key for OTP / session / login-token hashing. Required. */
   AUTH_SECRET?: string;

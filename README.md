@@ -22,7 +22,7 @@
 | 前端 `web/` | React 19 + TypeScript + Tailwind CSS v4 + Vite，TanStack Query |
 | 后端 `worker/` | Cloudflare Worker（TypeScript + Zod），静态资源与 `/api/*` 同源 |
 | 数据库 | Cloudflare D1（SQLite），全部表带 `user_id` 多用户隔离 |
-| 登录 | 邮箱验证码（白名单）+ 一次性管理员登录链接；HttpOnly cookie 会话 |
+| 登录 | 任意邮箱注册登录（邮箱+密码）+ Google / GitHub OAuth + 一次性管理员登录链接；HttpOnly cookie 会话 |
 | 课程数据 `content/` | 静态 JSON（`phase1.json` / `strokes.json`），构建时打包进前端 |
 
 一个 Worker 同时托管前端静态产物和 API，部署在 Cloudflare 免费档即可。
@@ -99,12 +99,18 @@ npx wrangler d1 execute tsumiki --local --file=login-link.sql
    npx wrangler secret put AUTH_SECRET   # 长随机串，如 openssl rand -hex 32
    ```
 
-   邮件发送二选一（都不配则只能用登录链接，见下）：
+   邮箱+密码注册登录开箱即用（任意邮箱可注册，无白名单）。可选配置第三方登录（不配则登录页不显示对应按钮）：
 
-   - **Webhook**：`npx wrangler secret put OTP_WEBHOOK_URL`（可选再设 `OTP_WEBHOOK_TOKEN`）。验证码生成后 Worker 会 `POST` JSON `{to, code, expiresInMinutes, app, subject, text}` 到该地址（带 `Authorization: Bearer <token>`），由你的服务转发邮件/消息。
-   - **Resend**：`npx wrangler secret put RESEND_API_KEY`，并在 `wrangler.toml` 的 `[vars]` 里设置 `EMAIL_FROM = "Tsumiki <login@你的域名>"`（域名需在 Resend 验证）。
-
-4. **白名单**：`wrangler.toml` 的 `ALLOWED_EMAILS`（逗号分隔），默认只有 `xu6648@gmail.com`。加人改这里重新部署即可；每个人的进度独立。
+   - **Google**：[Google Cloud Console](https://console.cloud.google.com/apis/credentials) 创建 OAuth 2.0 Web 客户端，授权重定向 URI 填 `https://<你的域名>/api/auth/oauth/google/callback`，然后：
+     ```bash
+     npx wrangler secret put GOOGLE_CLIENT_ID
+     npx wrangler secret put GOOGLE_CLIENT_SECRET
+     ```
+   - **GitHub**：GitHub Settings → Developer settings → OAuth Apps → New OAuth App，Authorization callback URL 填 `https://<你的域名>/api/auth/oauth/github/callback`，然后：
+     ```bash
+     npx wrangler secret put GITHUB_CLIENT_ID
+     npx wrangler secret put GITHUB_CLIENT_SECRET
+     ```
 
 5. **构建并部署**
 
@@ -144,8 +150,8 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 
 ## 登录与安全设计
 
-- 仅 `ALLOWED_EMAILS` 白名单邮箱可登录；非白名单请求验证码返回同样的成功响应但不发码，不泄露白名单。
-- 验证码 6 位、10 分钟过期、最多试 5 次；60 秒重发冷却、每邮箱每小时 5 次、每 IP 每小时 20 次。D1 只存 `HMAC-SHA256(码, AUTH_SECRET)`，不存明文。
+- 任意邮箱可注册；密码以 PBKDF2-HMAC-SHA256（10 万次迭代、每用户独立盐）哈希存储，不存明文。已导入种子进度但未设密码的账号，用同邮箱注册即认领关联。
+- Google / GitHub OAuth 授权码流程，state cookie 防 CSRF；仅接受已验证邮箱，同邮箱自动关联同一账号。
 - 会话 cookie `HttpOnly; Secure; SameSite=Lax`，30 天；服务端只存 token 的 HMAC 哈希，退出登录即删行撤销。
 - 一次性登录链接同理只存哈希，单次使用。
 - 未登录只显示登录页；全部进度接口要求会话，且每个查询按 `user_id` 隔离。
@@ -158,8 +164,9 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 | 方法与路径 | 说明 |
 |---|---|
 | `GET /api/health` | 健康检查 |
-| `POST /api/auth/request-otp` | 发送邮箱验证码 `{email}` |
-| `POST /api/auth/verify-otp` | 验证码登录 `{email, code}` |
+| `POST /api/auth/register` | 邮箱注册 `{email, password}` |
+| `POST /api/auth/login` | 邮箱密码登录 `{email, password}` |
+| `GET /api/auth/oauth/google` / `github` | 第三方登录跳转（`.../callback` 回调） |
 | `POST /api/auth/login-link` | 一次性链接登录 `{token}` |
 | `POST /api/auth/logout` | 退出登录 |
 | `GET /api/auth/me` | 当前用户 |
@@ -190,4 +197,3 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 ### 用 Workers Builds 从 GitHub 自动部署（推荐）
 
 在 Cloudflare 控制台 Workers & Pages → tsumiki → Settings → Build 里连接本仓库，构建命令 `npm run build`、部署命令 `npm run deploy`。之后每次推送到 `main` 自动上线。`AUTH_SECRET` 用 `wrangler secret put AUTH_SECRET` 设置一次即可，后续部署会保留。
-

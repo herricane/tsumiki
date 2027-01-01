@@ -41,12 +41,6 @@ export class AuthError extends Error {
   }
 }
 
-export function allowedEmails(env: Env): string[] {
-  return (env.ALLOWED_EMAILS ?? "xu6648@gmail.com")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-}
 
 function requireSecret(env: Env): string {
   if (!env.AUTH_SECRET) {
@@ -239,7 +233,6 @@ export async function requestOtp(
   const email = rawEmail.trim().toLowerCase();
   // Generic success for non-allowlisted addresses: no code is created
   // or sent, and the response does not reveal the allowlist.
-  if (!allowedEmails(env).includes(email)) return { ok: true };
 
   const now = Date.now();
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
@@ -301,7 +294,6 @@ export async function verifyOtp(
   const email = rawEmail.trim().toLowerCase();
   const invalid = () =>
     new AuthError(401, "invalid_code", "验证码不正确或已过期，请重新获取。");
-  if (!allowedEmails(env).includes(email)) throw invalid();
 
   const row = await first<{
     id: number;
@@ -362,7 +354,6 @@ export async function useLoginLink(
   if (!row || row.used_at !== null || row.expires_at <= Date.now()) {
     throw invalid();
   }
-  if (!allowedEmails(env).includes(row.email)) throw invalid();
   // Single use: claim the token before issuing the session.
   const claimed = await run(
     env.DB,
@@ -374,4 +365,128 @@ export async function useLoginLink(
   const user = await getOrCreateUser(env, row.email);
   const { cookie } = await createSession(env, user.id);
   return { user, cookie };
+}
+
+// ---- Email + password & OAuth (open registration) ----
+// Passwords: PBKDF2-HMAC-SHA256, 100k iterations, per-user salt,
+// stored as pbkdf2$iterations$saltB64$hashB64. Existing seeded user
+// (no password yet) claims the account by registering the same email.
+let migrated = false;
+async function ensureAuthSchema(env: Env): Promise<void> {
+  if (migrated) return;
+  const cols = await env.DB.prepare("PRAGMA table_info(users)").all<{name:string}>();
+  if (!cols.results.some((c) => c.name === "password_hash")) {
+    await env.DB.prepare("ALTER TABLE users ADD COLUMN password_hash TEXT").run();
+  }
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS oauth_accounts (
+    provider TEXT NOT NULL, provider_user_id TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL,
+    PRIMARY KEY (provider, provider_user_id))`).run();
+  migrated = true;
+}
+function b64(bytes: Uint8Array): string {
+  let s = ""; for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+}
+async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, key, 256);
+  return `pbkdf2$100000$${b64(salt)}$${b64(new Uint8Array(bits))}`;
+}
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [, iter, saltB64, hashB64] = stored.split("$");
+  if (!iter || !saltB64 || !hashB64) return false;
+  const salt = Uint8Array.from(atob(saltB64), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: Number(iter), hash: "SHA-256" }, key, 256);
+  const got = b64(new Uint8Array(bits));
+  let diff = got.length ^ hashB64.length;
+  for (let i = 0; i < Math.min(got.length, hashB64.length); i++) diff |= got.charCodeAt(i) ^ hashB64.charCodeAt(i);
+  return diff === 0;
+}
+export async function register(env: Env, rawEmail: string, password: string) {
+  await ensureAuthSchema(env);
+  const email = rawEmail.trim().toLowerCase();
+  if (password.length < 8) throw new AuthError(400, "weak_password", "密码至少 8 位。");
+  const existing = await first<AuthedUser & { password_hash: string | null }>(env.DB, "SELECT id,email,password_hash FROM users WHERE email=?", email);
+  const hash = await hashPassword(password);
+  let user: AuthedUser;
+  if (existing) {
+    if (existing.password_hash) throw new AuthError(409, "email_taken", "该邮箱已注册，请直接登录。");
+    await run(env.DB, "UPDATE users SET password_hash=? WHERE id=? AND password_hash IS NULL", hash, existing.id);
+    user = { id: existing.id, email };
+  } else {
+    user = { id: crypto.randomUUID(), email };
+    await run(env.DB, "INSERT INTO users (id,email,created_at,password_hash) VALUES (?,?,?,?)", user.id, email, Date.now(), hash);
+  }
+  const { cookie } = await createSession(env, user.id);
+  return { user, cookie };
+}
+export async function loginPassword(env: Env, rawEmail: string, password: string) {
+  await ensureAuthSchema(env);
+  const email = rawEmail.trim().toLowerCase();
+  const row = await first<AuthedUser & { password_hash: string | null }>(env.DB, "SELECT id,email,password_hash FROM users WHERE email=?", email);
+  if (!row?.password_hash || !(await verifyPassword(password, row.password_hash))) {
+    throw new AuthError(401, "invalid_credentials", "邮箱或密码不正确。");
+  }
+  const { cookie } = await createSession(env, row.id);
+  return { user: { id: row.id, email: row.email }, cookie };
+}
+// OAuth: authorization-code flow. State cookie guards CSRF.
+export type OAuthProvider = "google" | "github";
+function oauthConfig(env: Env, p: OAuthProvider) {
+  const c = p === "google"
+    ? { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET, auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", scope: "openid email profile" }
+    : { id: env.GITHUB_CLIENT_ID, secret: env.GITHUB_CLIENT_SECRET, auth: "https://github.com/login/oauth/authorize", token: "https://github.com/login/oauth/access_token", scope: "read:user user:email" };
+  if (!c.id || !c.secret) throw new AuthError(503, "oauth_not_configured", `${p === "google" ? "Google" : "GitHub"} 登录尚未配置，请用邮箱密码登录。`);
+  return c as typeof c & { id: string; secret: string };
+}
+export function oauthProviders(env: Env) {
+  return { google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) };
+}
+export function oauthStart(env: Env, p: OAuthProvider, origin: string): Response {
+  const c = oauthConfig(env, p);
+  const state = randomToken();
+  const q = new URLSearchParams({ client_id: c.id, redirect_uri: `${origin}/api/auth/oauth/${p}/callback`, response_type: "code", scope: c.scope, state });
+  return new Response(null, { status: 302, headers: { location: `${c.auth}?${q}`, "set-cookie": `tsumiki_oauth_state=${state}; Path=/api/auth/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
+}
+export async function oauthCallback(env: Env, p: OAuthProvider, request: Request): Promise<Response> {
+  await ensureAuthSchema(env);
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code") ?? "";
+  const state = url.searchParams.get("state") ?? "";
+  const cookieState = (request.headers.get("cookie") ?? "").split(";").map((s) => s.trim()).find((s) => s.startsWith("tsumiki_oauth_state="))?.split("=")[1];
+  const fail = (msg: string) => new Response(null, { status: 302, headers: { location: `/?auth_error=${encodeURIComponent(msg)}` } });
+  if (!code || !state || state !== cookieState) return fail("第三方登录校验失败，请重试。");
+  const c = oauthConfig(env, p);
+  const tokenRes = await fetch(c.token, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, code, redirect_uri: `${url.origin}/api/auth/oauth/${p}/callback`, grant_type: "authorization_code" }) });
+  const tok = (await tokenRes.json().catch(() => null)) as { access_token?: string } | null;
+  if (!tok?.access_token) return fail("第三方登录失败，请重试。");
+  const H = { authorization: `Bearer ${tok.access_token}`, accept: "application/json", "user-agent": "tsumiki" };
+  let providerId = "", email = "";
+  if (p === "google") {
+    const u = (await (await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: H })).json()) as { sub?: string; email?: string; email_verified?: boolean };
+    providerId = u.sub ?? ""; email = u.email_verified ? (u.email ?? "") : "";
+  } else {
+    const u = (await (await fetch("https://api.github.com/user", { headers: H })).json()) as { id?: number; email?: string | null };
+    providerId = String(u.id ?? ""); email = u.email ?? "";
+    if (!email) {
+      const emails = (await (await fetch("https://api.github.com/user/emails", { headers: H })).json()) as { email: string; primary: boolean; verified: boolean }[];
+      email = emails.find((e) => e.primary && e.verified)?.email ?? emails.find((e) => e.verified)?.email ?? "";
+    }
+  }
+  if (!providerId || !email) return fail("未能获取已验证邮箱，请用邮箱密码登录。");
+  email = email.toLowerCase();
+  const linked = await first<{ user_id: string }>(env.DB, "SELECT user_id FROM oauth_accounts WHERE provider=? AND provider_user_id=?", p, providerId);
+  let user: AuthedUser;
+  if (linked) {
+    user = (await first<AuthedUser>(env.DB, "SELECT id,email FROM users WHERE id=?", linked.user_id))!;
+  } else {
+    user = await getOrCreateUser(env, email);
+    await run(env.DB, "INSERT OR IGNORE INTO oauth_accounts (provider,provider_user_id,user_id,created_at) VALUES (?,?,?,?)", p, providerId, user.id, Date.now());
+  }
+  const { cookie } = await createSession(env, user.id);
+  return new Response(null, { status: 302, headers: { location: "/", "set-cookie": cookie } });
 }

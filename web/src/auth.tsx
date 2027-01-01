@@ -45,11 +45,13 @@ function LoginPage() {
     new URLSearchParams(window.location.search).get("token"),
   );
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [password, setPassword] = useState("");
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [providers, setProviders] = useState<{google:boolean;github:boolean}>({google:false,github:false});
+  useEffect(() => { apiGet<{google:boolean;github:boolean}>("/api/auth/providers").then(setProviders).catch(()=>{}); }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice] = useState(() => new URLSearchParams(window.location.search).get("auth_error") ?? "");
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -63,21 +65,11 @@ function LoginPage() {
     }
   }
 
-  function requestCode(ev: FormEvent) {
+  function submitPassword(ev: FormEvent) {
     ev.preventDefault();
     void run(async () => {
-      await apiPost("/api/auth/request-otp", { email: email.trim() });
-      setStep("code");
-      setNotice(`验证码已发送到 ${email.trim()}，10 分钟内有效。`);
-    });
-  }
-
-  function verifyCode(ev: FormEvent) {
-    ev.preventDefault();
-    void run(async () => {
-      await apiPost("/api/auth/verify-otp", {
-        email: email.trim(),
-        code: code.trim(),
+      await apiPost(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
+        email: email.trim(), password,
       });
       window.location.reload();
     });
@@ -105,7 +97,7 @@ function LoginPage() {
           Tsumiki
         </h1>
         <p className="mt-3 text-base leading-relaxed text-[var(--dim)]">
-          用邮箱验证码登录，学习进度在手机和电脑之间同步。
+          用邮箱注册登录，学习进度在手机和电脑之间同步。
         </p>
 
         {token ? (
@@ -122,67 +114,33 @@ function LoginPage() {
               {busy ? "正在登录…" : "用此链接登录"}
             </button>
             <p className="mt-4 text-sm text-[var(--dim)]">
-              链接已过期？也可以在下方用邮箱验证码登录。
+              链接已过期？也可以在下方用邮箱密码登录。
             </p>
           </div>
         ) : null}
 
-        {step === "email" ? (
-          <form onSubmit={requestCode} className="mt-10">
-            <label htmlFor="login-email" className="text-base font-medium">
-              邮箱
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className={inputClass}
-            />
-            <button type="submit" disabled={busy} className={primaryClass}>
-              {busy ? "正在发送…" : "发送验证码"}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={verifyCode} className="mt-10">
-            <label htmlFor="login-code" className="text-base font-medium">
-              验证码
-            </label>
-            <input
-              id="login-code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              placeholder="6 位数字"
-              className={`${inputClass} text-center text-2xl tracking-[0.4em]`}
-            />
-            <button
-              type="submit"
-              disabled={busy || code.length !== 6}
-              className={primaryClass}
-            >
-              {busy ? "正在登录…" : "登录"}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setStep("email");
-                setCode("");
-                setNotice("");
-              }}
-              className="hvr-link mt-4 min-h-11 text-base text-[var(--accent)] underline underline-offset-4"
-            >
-              换一个邮箱 / 重新发送
-            </button>
-          </form>
+        <form onSubmit={submitPassword} className="mt-10">
+          <label htmlFor="login-email" className="text-base font-medium">邮箱</label>
+          <input id="login-email" type="email" autoComplete="email" required value={email}
+            onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={inputClass} />
+          <label htmlFor="login-password" className="mt-5 block text-base font-medium">密码</label>
+          <input id="login-password" type="password" required minLength={8} value={password}
+            autoComplete={mode === "register" ? "new-password" : "current-password"}
+            onChange={(e) => setPassword(e.target.value)} placeholder="至少 8 位" className={inputClass} />
+          <button type="submit" disabled={busy} className={primaryClass}>
+            {busy ? "请稍候…" : mode === "register" ? "注册并登录" : "登录"}
+          </button>
+          <button type="button" disabled={busy}
+            onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}
+            className="hvr-link mt-4 min-h-11 text-base text-[var(--accent)] underline underline-offset-4">
+            {mode === "login" ? "还没有账号？注册" : "已有账号？登录"}
+          </button>
+        </form>
+        {(providers.google || providers.github) && (
+          <div className="mt-8 border-t border-[var(--border)] pt-6">
+            {providers.google && <a href="/api/auth/oauth/google" className="mt-3 block min-h-12 border border-[var(--border)] px-6 py-3.5 text-center text-base">用 Google 账号登录</a>}
+            {providers.github && <a href="/api/auth/oauth/github" className="mt-3 block min-h-12 border border-[var(--border)] px-6 py-3.5 text-center text-base">用 GitHub 账号登录</a>}
+          </div>
         )}
 
         {notice && (
