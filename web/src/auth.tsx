@@ -95,7 +95,7 @@ function Landing({ go }: { go: (v: View) => void }) {
             </button>
           </div>
           <p className="jp-serif mt-16 text-2xl leading-relaxed text-[var(--dim)] md:text-3xl" aria-hidden="true">
-            あ か さ た な <span className="text-[var(--vermilion)]">は</span> ま や ら わ
+            う く す <span className="text-[var(--vermilion)]">つ</span> ぬ ふ む ゆ る
           </p>
         </section>
         <section className="mt-20 border-t border-[var(--border)] pt-10 md:mt-28">
