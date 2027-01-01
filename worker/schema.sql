@@ -1,0 +1,170 @@
+-- D1 schema for the Japanese learning app (standalone Cloudflare build).
+--
+-- Apply with:
+--   npx wrangler d1 execute japanese-learning --remote --file=schema.sql
+--   npx wrangler d1 execute japanese-learning --local  --file=schema.sql
+--
+-- Every learner-data table carries user_id; all queries in the Worker
+-- are scoped by it, so users are fully isolated. Timestamps are Unix
+-- epoch milliseconds. Course content is static and ships with the web
+-- bundle — only progress and auth state live here.
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL
+);
+
+-- Browser sessions. Only the HMAC hash of the cookie token is stored.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+
+-- Email one-time codes. Only the HMAC hash of the code is stored;
+-- codes expire in 10 minutes and allow at most 5 verify attempts.
+-- ip_hash (HMAC of the client IP) backs per-IP rate limiting.
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  ip_hash TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  consumed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_otp_email_created ON otp_codes(email, created_at);
+CREATE INDEX IF NOT EXISTS idx_otp_ip_created ON otp_codes(ip_hash, created_at);
+
+-- One-time admin login links (see scripts/create-login-link.mjs).
+-- Only the HMAC hash of the token is stored; a link works once.
+CREATE TABLE IF NOT EXISTS login_tokens (
+  token_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER
+);
+
+-- One row per user: total XP (level is derived), study streak, the
+-- last local study date, gamification settings and counters.
+CREATE TABLE IF NOT EXISTS progress (
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  xp INTEGER NOT NULL DEFAULT 0,
+  streak INTEGER NOT NULL DEFAULT 0,
+  last_study_date TEXT,
+  daily_goal_xp INTEGER NOT NULL DEFAULT 50,
+  sound_enabled INTEGER NOT NULL DEFAULT 1,
+  romaji_pref TEXT NOT NULL DEFAULT 'auto',
+  interleave_review INTEGER NOT NULL DEFAULT 1,
+  srs_review_total INTEGER NOT NULL DEFAULT 0,
+  best_streak INTEGER NOT NULL DEFAULT 0,
+  perfect_total INTEGER NOT NULL DEFAULT 0,
+  daily_goal_days_total INTEGER NOT NULL DEFAULT 0,
+  daily_goal_last_date TEXT,
+  current_combo INTEGER NOT NULL DEFAULT 0,
+  reviewed_mistakes_total INTEGER NOT NULL DEFAULT 0,
+  writing_practice_total INTEGER NOT NULL DEFAULT 0,
+  best_combo INTEGER NOT NULL DEFAULT 0,
+  listen_correct_total INTEGER NOT NULL DEFAULT 0,
+  speak_total INTEGER NOT NULL DEFAULT 0,
+  early_days_total INTEGER NOT NULL DEFAULT 0,
+  early_last_date TEXT,
+  late_days_total INTEGER NOT NULL DEFAULT 0,
+  late_last_date TEXT,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS lesson_status (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  lesson_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('completed', 'skipped')),
+  best_score INTEGER NOT NULL DEFAULT 0,
+  best_total INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, lesson_id)
+);
+
+-- The mistake book: one row per exercise answered wrong, keyed by a
+-- stable exercise key, storing the full exercise JSON so review
+-- sessions can replay it even after course content updates.
+CREATE TABLE IF NOT EXISTS mistakes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  exercise_key TEXT NOT NULL,
+  lesson_id TEXT NOT NULL,
+  exercise_json TEXT NOT NULL,
+  wrong_count INTEGER NOT NULL DEFAULT 1,
+  last_wrong_at INTEGER NOT NULL,
+  UNIQUE (user_id, exercise_key)
+);
+CREATE INDEX IF NOT EXISTS idx_mistakes_user_recent
+  ON mistakes(user_id, last_wrong_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS daily_xp (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  date TEXT NOT NULL,
+  xp INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, date)
+);
+
+-- One row per achievement that has reached at least bronze; rank is
+-- the highest of the nine tiers (1=青铜 .. 9=英杰) and never demotes.
+CREATE TABLE IF NOT EXISTS achievements (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  achievement_id TEXT NOT NULL,
+  rank INTEGER NOT NULL DEFAULT 1,
+  refresh_count INTEGER NOT NULL DEFAULT 0,
+  unlocked_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, achievement_id)
+);
+
+CREATE TABLE IF NOT EXISTS unit_celebrations (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  unit_id TEXT NOT NULL,
+  celebrated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, unit_id)
+);
+
+-- Spaced-repetition schedule, one row per introduced knowledge point.
+-- stage indexes the interval ladder 1/3/7/14/30/60 days; due_date is
+-- a learner-local YYYY-MM-DD.
+CREATE TABLE IF NOT EXISTS knowledge_points (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  kp_id TEXT NOT NULL,
+  lesson_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('kana', 'word', 'grammar')),
+  label TEXT NOT NULL,
+  stage INTEGER NOT NULL DEFAULT 0,
+  interval_days INTEGER NOT NULL DEFAULT 1,
+  due_date TEXT NOT NULL,
+  correct_count INTEGER NOT NULL DEFAULT 0,
+  wrong_count INTEGER NOT NULL DEFAULT 0,
+  introduced_at INTEGER NOT NULL,
+  last_reviewed_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, kp_id)
+);
+CREATE INDEX IF NOT EXISTS idx_kp_user_due
+  ON knowledge_points(user_id, due_date, stage);
+
+CREATE TABLE IF NOT EXISTS unit_tests (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  unit_id TEXT NOT NULL,
+  best_score INTEGER NOT NULL DEFAULT 0,
+  best_total INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_score INTEGER NOT NULL DEFAULT 0,
+  last_total INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, unit_id)
+);

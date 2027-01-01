@@ -1,0 +1,47 @@
+{
+  "assets": [
+    {
+      "path": "/favicon.svg",
+      "hash": "57e9c389104e7dad63cec957022aa42d",
+      "size": 276,
+      "contentType": "image/svg+xml",
+      "source": "deploy-bundle/assets/57e9c389104e7dad63cec957022aa42d.b64"
+    },
+    {
+      "path": "/index.html",
+      "hash": "5187c72ab0aa18cfaf9f2cf6981ab596",
+      "size": 760,
+      "contentType": "text/html; charset=utf-8",
+      "source": "deploy-bundle/assets/5187c72ab0aa18cfaf9f2cf6981ab596.b64"
+    },
+    {
+      "path": "/assets/index-B7-Pd294.css",
+      "hash": "081a7b7fae2ec537a0caec31d1ff1165",
+      "size": 39106,
+      "contentType": "text/css; charset=utf-8",
+      "source": "deploy-bundle/assets/081a7b7fae2ec537a0caec31d1ff1165.b64"
+    },
+    {
+      "path": "/assets/index-C6CPrZKx.js",
+      "hash": "f5df570557de18aa892646a3b1f3e1b1",
+      "size": 813978,
+      "contentType": "text/javascript; charset=utf-8",
+      "source": "deploy-bundle/assets/f5df570557de18aa892646a3b1f3e1b1.b64"
+    },
+    {
+      "path": "/assets/ja-audio-cTGS_oth.mp3",
+      "hash": "afe5e296a888c4ac6e947fe628ffc2fc",
+      "size": 6552909,
+      "contentType": "audio/mpeg",
+      "sources": [
+        "web/src/assets/ja-audio.mp3.b64.parts/part-01.txt",
+        "web/src/assets/ja-audio.mp3.b64.parts/part-02.txt",
+        "web/src/assets/ja-audio.mp3.b64.parts/part-03.txt",
+        "web/src/assets/ja-audio.mp3.b64.parts/part-04.txt",
+        "web/src/assets/ja-audio.mp3.b64.parts/part-05.txt",
+        "web/src/assets/ja-audio.mp3.b64.parts/part-06.txt"
+      ]
+    }
+  ],
+  "worker": "deploy-bundle/worker.js"
+}
