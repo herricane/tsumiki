@@ -812,7 +812,7 @@ function StickyBackBar({
         <button
           type="button"
           onClick={onBack}
-          className="hvr-link pointer-events-auto -ml-1 flex min-h-8 items-center gap-1 text-sm font-medium text-[var(--accent)]"
+          className="hvr-link pointer-events-auto -ml-1 flex min-h-8 items-center gap-1 text-[13px] font-medium text-[var(--dim)]"
         >
           {label === "首页" ? (
             <HomeIcon />
@@ -1075,7 +1075,7 @@ function Home({
           type="button"
           onClick={onOpenSettings}
           aria-label="设置"
-          className="hvr-link pointer-events-auto flex min-h-8 items-center gap-1 px-2 text-[13px] text-[var(--dim)]"
+          className="hvr-link pointer-events-auto flex min-h-8 items-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)]"
         >
           <SettingsIcon />
           设置
@@ -1088,7 +1088,7 @@ function Home({
               .then(() => window.location.reload());
           }}
           aria-label="退出登录"
-          className="hvr-link pointer-events-auto -mr-2 flex min-h-8 items-center gap-1 px-2 text-[13px] text-[var(--dim)]"
+          className="hvr-link pointer-events-auto -mr-2 flex min-h-8 items-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)]"
         >
           <LogoutIcon />
           退出
