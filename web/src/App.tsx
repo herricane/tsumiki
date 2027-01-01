@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiPost } from "./api";
+import { HomeIcon, LogoutIcon, SettingsIcon } from "./icons";
 import {
   UNITS,
   ALL_LESSONS,
@@ -811,9 +812,14 @@ function StickyBackBar({
         <button
           type="button"
           onClick={onBack}
-          className="hvr-link pointer-events-auto -ml-1 flex min-h-8 items-center gap-0.5 text-sm font-medium text-[var(--accent)]"
+          className="hvr-link pointer-events-auto -ml-1 flex min-h-8 items-center gap-1 text-sm font-medium text-[var(--accent)]"
         >
-          <span aria-hidden className="text-lg leading-none">‹</span> {label}
+          {label === "首页" ? (
+            <HomeIcon />
+          ) : (
+            <span aria-hidden className="text-lg leading-none">‹</span>
+          )}{" "}
+          {label}
         </button>
         {right}
       </div>
@@ -1071,17 +1077,7 @@ function Home({
           aria-label="设置"
           className="hvr-link pointer-events-auto flex min-h-8 items-center gap-1 px-2 text-[13px] text-[var(--dim)]"
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-            <path
-              d="M3 6h18M3 12h18M3 18h18"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            />
-            <circle cx="9" cy="6" r="2.4" fill="var(--bg)" stroke="currentColor" strokeWidth="1.8" />
-            <circle cx="15" cy="12" r="2.4" fill="var(--bg)" stroke="currentColor" strokeWidth="1.8" />
-            <circle cx="8" cy="18" r="2.4" fill="var(--bg)" stroke="currentColor" strokeWidth="1.8" />
-          </svg>
+          <SettingsIcon />
           设置
         </button>
         <button
@@ -1092,8 +1088,9 @@ function Home({
               .then(() => window.location.reload());
           }}
           aria-label="退出登录"
-          className="hvr-link pointer-events-auto -mr-2 flex min-h-8 items-center px-2 text-[13px] text-[var(--dim)]"
+          className="hvr-link pointer-events-auto -mr-2 flex min-h-8 items-center gap-1 px-2 text-[13px] text-[var(--dim)]"
         >
+          <LogoutIcon />
           退出
         </button>
       </StickyTopBar>

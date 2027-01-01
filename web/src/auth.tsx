@@ -7,6 +7,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiGet, apiPost } from "./api";
+import { HomeIcon } from "./icons";
 
 interface Me {
   user: { id: string; email: string };
@@ -71,7 +72,7 @@ function Landing({ go }: { go: (v: View) => void }) {
         <p className="jp-serif text-lg font-semibold">積み木 <span className="text-[var(--dim)]">Tsumiki</span></p>
         <nav className="flex items-baseline gap-6 text-base">
           <button type="button" onClick={() => go("login")} className="hvr-link min-h-11 text-[var(--accent)]">登录</button>
-          <button type="button" onClick={() => go("register")} className="hvr-link min-h-11 font-medium text-[var(--accent)] underline underline-offset-4">注册</button>
+          <button type="button" onClick={() => go("register")} className="hvr-link min-h-11 text-[var(--accent)]">注册</button>
         </nav>
       </header>
       <main className="view-in mx-auto w-full max-w-5xl px-6 pb-safe">
@@ -178,7 +179,7 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <main className="view-in mx-auto w-full max-w-md px-6 pb-safe pt-16 md:pt-24">
-        <button type="button" onClick={() => go("home")} className="hvr-link min-h-11 text-base text-[var(--accent)]">‹ Tsumiki 首页</button>
+        <button type="button" onClick={() => go("home")} className="hvr-link flex min-h-11 items-center gap-1.5 text-base text-[var(--accent)]"><HomeIcon /> Tsumiki 首页</button>
         <h1 className="jp-serif mt-4 text-[34px] font-semibold leading-snug">
           {mode === "register" ? "注册账号" : "登录"}
         </h1>
