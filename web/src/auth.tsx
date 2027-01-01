@@ -36,17 +36,103 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (state === "out") return <LoginPage />;
+  if (state === "out") return <SignedOut />;
   return <>{children}</>;
 }
 
-function LoginPage() {
+type View = "home" | "login" | "register";
+function SignedOut() {
+  const [view, setView] = useState<View>(() => {
+    const p = window.location.pathname;
+    if (p === "/login") return "login";
+    if (p === "/register") return "register";
+    return "home";
+  });
+  const go = (v: View) => {
+    setView(v);
+    window.history.pushState(null, "", v === "home" ? "/" : `/${v}`);
+    window.scrollTo(0, 0);
+  };
+  if (view !== "home") return <LoginPage mode={view} go={go} />;
+  return <Landing go={go} />;
+}
+
+const FEATURES: [string, string][] = [
+  ["听说读写，一课全练", "认读、听辨、听写、拼句、跟读、描红笔顺，每课十余题轮换，不只点选。"],
+  ["为中文母语者标坑", "音调高低线、汉字假朋友警示（如「安い」是便宜不是安全）、音读训读标注，读错之前先提醒。"],
+  ["间隔复习，不靠自觉", "每个知识点按 1→3→7→14→30→60 天排期，到期自动混进新课，错题进错题本回炉。"],
+  ["游戏感只激励", "连对、经验、每日目标、九段位印章成就。没有能量限制，没有广告，答错不扣分。"],
+];
+
+function Landing({ go }: { go: (v: View) => void }) {
+  return (
+    <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
+      <header className="mx-auto flex w-full max-w-5xl items-baseline justify-between px-6 pt-5">
+        <p className="jp-serif text-lg font-semibold">積み木 <span className="text-[var(--dim)]">Tsumiki</span></p>
+        <nav className="flex items-baseline gap-6 text-base">
+          <button type="button" onClick={() => go("login")} className="hvr-link min-h-11 text-[var(--accent)]">登录</button>
+          <button type="button" onClick={() => go("register")} className="hvr-link min-h-11 font-medium text-[var(--accent)] underline underline-offset-4">注册</button>
+        </nav>
+      </header>
+      <main className="view-in mx-auto w-full max-w-5xl px-6 pb-safe">
+        <section className="pt-14 md:pt-24">
+          <p className="jp-serif text-lg text-[var(--dim)]">つみき · 像搭积木一样学日语</p>
+          <h1 className="jp-serif mt-3 max-w-3xl text-[40px] font-semibold leading-tight md:text-[56px]">
+            一课一块，<br />把日语搭起来。
+          </h1>
+          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-[var(--dim)]">
+            从五十音到 N5 的互动课程：听说读写全覆盖、音调标注、间隔复习、段位成就。
+            没有能量限制，没有广告，只有学习、答题、升级的正反馈。
+          </p>
+          <div className="mt-10 flex flex-wrap items-center gap-6">
+            <button type="button" onClick={() => go("register")}
+              className="hvr-primary min-h-12 bg-[var(--accent)] px-8 py-3.5 text-base font-medium text-[var(--on-accent)]">
+              开始学习
+            </button>
+            <button type="button" onClick={() => go("login")}
+              className="hvr-link min-h-11 text-base text-[var(--accent)] underline underline-offset-4">
+              已有账号，登录
+            </button>
+          </div>
+          <p className="jp-serif mt-16 text-2xl leading-relaxed text-[var(--dim)] md:text-3xl" aria-hidden="true">
+            あ か さ た な <span className="text-[var(--vermilion)]">は</span> ま や ら わ
+          </p>
+        </section>
+        <section className="mt-20 border-t border-[var(--border)] pt-10 md:mt-28">
+          <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
+            {FEATURES.map(([title, body]) => (
+              <div key={title}>
+                <h2 className="jp-serif text-xl font-semibold">{title}</h2>
+                <p className="mt-2 leading-relaxed text-[var(--dim)]">{body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="mt-20 border-t border-[var(--border)] py-10">
+          <p className="jp-serif text-2xl font-semibold">30 课 · 394 题 · 五十音到て形</p>
+          <p className="mt-2 max-w-2xl leading-relaxed text-[var(--dim)]">
+            假名、判断句、形容词、动词ます形与て形、许可与禁止、经历表达——按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。
+          </p>
+          <button type="button" onClick={() => go("register")}
+            className="hvr-primary mt-8 min-h-12 bg-[var(--accent)] px-8 py-3.5 text-base font-medium text-[var(--on-accent)]">
+            免费注册，开始第一课
+          </button>
+        </section>
+        <footer className="border-t border-[var(--border)] py-8 text-sm text-[var(--dim)]">
+          <p>課程数据：OpenJLPT · KanjiVG · Kanjium（CC BY-SA）</p>
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: (v: View) => void }) {
   const [token] = useState(() =>
     new URLSearchParams(window.location.search).get("token"),
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [providers, setProviders] = useState<{google:boolean;github:boolean}>({google:false,github:false});
   useEffect(() => { apiGet<{google:boolean;github:boolean}>("/api/auth/providers").then(setProviders).catch(()=>{}); }, []);
   const [busy, setBusy] = useState(false);
@@ -92,9 +178,9 @@ function LoginPage() {
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <main className="view-in mx-auto w-full max-w-md px-6 pb-safe pt-16 md:pt-24">
-        <p className="jp-serif text-lg text-[var(--dim)]">積み木 · つみき</p>
-        <h1 className="jp-serif mt-2 text-[34px] font-semibold leading-snug">
-          Tsumiki
+        <button type="button" onClick={() => go("home")} className="hvr-link min-h-11 text-base text-[var(--accent)]">‹ Tsumiki 首页</button>
+        <h1 className="jp-serif mt-4 text-[34px] font-semibold leading-snug">
+          {mode === "register" ? "注册账号" : "登录"}
         </h1>
         <p className="mt-3 text-base leading-relaxed text-[var(--dim)]">
           用邮箱注册登录，学习进度在手机和电脑之间同步。
@@ -131,7 +217,7 @@ function LoginPage() {
             {busy ? "请稍候…" : mode === "register" ? "注册并登录" : "登录"}
           </button>
           <button type="button" disabled={busy}
-            onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}
+            onClick={() => { const next = mode === "login" ? "register" : "login"; setMode(next); window.history.pushState(null, "", `/${next}`); setError(""); }}
             className="hvr-link mt-4 min-h-11 text-base text-[var(--accent)] underline underline-offset-4">
             {mode === "login" ? "还没有账号？注册" : "已有账号？登录"}
           </button>
