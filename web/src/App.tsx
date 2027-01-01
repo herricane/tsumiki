@@ -821,6 +821,35 @@ function StickyBackBar({
   );
 }
 
+
+// Home top row （设置 / 退出）: same sticky gradient-blur surface and
+// height as the sub-page back bar, so the two bars read as one system.
+function StickyTopBar({ children }: { children: ReactNode }) {
+  const [scrolled, setScrolled] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const update = () => {
+      let node = rootRef.current?.parentElement ?? null;
+      let top: number | null = null;
+      while (node) {
+        const overflowY = getComputedStyle(node).overflowY;
+        if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight + 1) { top = node.scrollTop; break; }
+        node = node.parentElement;
+      }
+      if (top === null) top = document.scrollingElement?.scrollTop ?? window.scrollY;
+      setScrolled(top > 4);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true, capture: true });
+    return () => window.removeEventListener("scroll", update, true);
+  }, []);
+  return (
+    <div ref={rootRef} className={`sticky-back -mx-6 px-6 md:-mx-10 md:px-10 lg:-mx-12 lg:px-12 ${scrolled ? "is-scrolled" : ""}`}>
+      <div className="flex items-center justify-end gap-1">{children}</div>
+    </div>
+  );
+}
+
 // ---- Home ----
 
 // Unit fold state on the course map: completed and future units fold
@@ -1034,13 +1063,13 @@ function Home({
 
   return (
     <main className="view-in mx-auto w-full max-w-xl px-6 pb-10 md:max-w-3xl md:px-10 lg:max-w-6xl lg:px-12 lg:pb-16">
-      {/* Settings live on their own page; home keeps one quiet entry. */}
-      <div className="flex justify-end pt-1">
+      {/* Settings + logout on the sticky top bar, same surface as sub-pages. */}
+      <StickyTopBar>
         <button
           type="button"
           onClick={onOpenSettings}
           aria-label="设置"
-          className="hvr-link -mr-2 flex min-h-8 items-center gap-1 px-2 text-[13px] text-[var(--dim)]"
+          className="hvr-link pointer-events-auto flex min-h-8 items-center gap-1 px-2 text-[13px] text-[var(--dim)]"
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
             <path
@@ -1055,7 +1084,19 @@ function Home({
           </svg>
           设置
         </button>
-      </div>
+        <button
+          type="button"
+          onClick={() => {
+            void apiPost("/api/auth/logout", {})
+              .catch(() => {})
+              .then(() => window.location.reload());
+          }}
+          aria-label="退出登录"
+          className="hvr-link pointer-events-auto -mr-2 flex min-h-8 items-center px-2 text-[13px] text-[var(--dim)]"
+        >
+          退出
+        </button>
+      </StickyTopBar>
       {showRetro && (
         <section
           aria-label="成就段位晋升"
