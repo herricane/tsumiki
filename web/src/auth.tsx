@@ -7,10 +7,13 @@
 // Turnstile keys configured, /api/auth/providers returns a site key
 // and the login/register form shows the bot-check widget.
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiGet, apiPost } from "./api";
 import { siGithub, siGoogle } from "simple-icons";
 import { HomeIcon } from "./icons";
+const HeroWritingDemo = lazy(() =>
+  import("./writing").then((m) => ({ default: m.HeroWritingDemo })),
+);
 import {
   clearSnapshot,
   forgetAuth,
@@ -85,7 +88,7 @@ function SignedOut() {
 
 const FEATURES: [string, string][] = [
   ["听说读写，一课全练", "认读、听辨、听写、拼句、跟读、描红笔顺，每课十余题轮换，不只点选。"],
-  ["为中文母语者标坑", "音调高低线、汉字假朋友警示（如「安い」是便宜不是安全）、音读训读标注，读错之前先提醒。"],
+  ["为中文母语者标坑", "音调高低线、形近易混词警示（如「安い」是便宜不是安全）、音读训读标注，读错之前先提醒。"],
   ["间隔复习，不靠自觉", "每个知识点按 1→3→7→14→30→60 天排期，到期自动混进新课，错题进错题本回炉。"],
   ["游戏感只激励", "连对、经验、每日目标、九段位印章成就。没有能量限制，没有广告，答错不扣分。"],
 ];
@@ -93,45 +96,66 @@ const FEATURES: [string, string][] = [
 // Hero demo previews: real lesson mechanics, not screenshots.
 // Clicking a kana block (or a tab) switches the preview; the three
 // demos are the product's differentiators — pitch line, stroke
-// order, kanji false friends.
+// order, kanji look-alikes that mislead Chinese readers.
 const DEMOS = [
   {
     tab: "音调高低线",
     tag: "听辨 · 音调",
     glyph: "ねこ",
-    pitch: [true, false],
-    options: [
-      { text: "猫（頭高型）", state: "ok" },
-      { text: "犬", state: "" },
-      { text: "鸟", state: "bad" },
-    ],
-    note: "每个新词都标音调高低线，听辨题专练长音、促音和音调对立。",
+    note: "每个新词都标音调高低线：线在上读高、落下读低，听辨题专练长音、促音和音调对立。",
   },
   {
     tab: "笔顺描红",
     tag: "书写 · 笔顺",
-    glyph: "木",
-    pitch: null,
-    options: [
-      { text: "1 横 → 2 竖", state: "ok" },
-      { text: "3 撇 → 4 捺", state: "" },
-      { text: "在米字格里描一遍", state: "" },
-    ],
-    note: "540 个汉字带笔顺动画和描红练习，写错顺序当场指出。",
+    glyph: "語",
+    note: "540 个汉字带笔顺动画和米字格描红练习，写错顺序当场指出。",
   },
   {
-    tab: "汉字假朋友",
+    tab: "形近易混词",
     tag: "新词 · 警示",
     glyph: "安い",
-    pitch: null,
-    options: [
-      { text: "便宜", state: "ok" },
-      { text: "安全", state: "bad" },
-      { text: "安静", state: "" },
-    ],
-    note: "同形异义先提醒：安い 是便宜，不是安全。为中文母语者标坑。",
+    note: "和中文长得像、意思却不同的词先提醒：安い 是便宜，不是安全。",
   },
 ] as const;
+
+// Listening-choice options for the pitch demo: uniform format, the
+// pitch explanation lives in the diagram above, not in an option.
+const PITCH_OPTIONS = [
+  { text: "猫", state: "ok" },
+  { text: "犬", state: "" },
+  { text: "鸟", state: "bad" },
+] as const;
+
+const LOOKALIKE_OPTIONS = [
+  { text: "便宜", state: "ok" },
+  { text: "安全", state: "bad" },
+  { text: "安静", state: "" },
+] as const;
+
+// ねこ is 頭高型: ね high, こ low. Draw the step at a size a
+// first-time visitor can read — high segment up, vermilion drop,
+// low segment down, each mora under its own segment.
+function PitchDemo() {
+  return (
+    <div>
+      <svg width="176" height="62" viewBox="0 0 176 62" className="block" role="img"
+        aria-label="ねこ 的音调：ね 读高，こ 读低，音调在两拍之间落下">
+        <text x="38" y="11" fontSize="12" fill="var(--dim)">高</text>
+        <path d="M4 20 H88" stroke="var(--accent)" strokeWidth="5" strokeLinecap="round" />
+        <path d="M88 20 V48" stroke="var(--vermilion)" strokeWidth="5" strokeLinecap="round" />
+        <path d="M88 48 H172" stroke="var(--dim)" strokeWidth="5" strokeLinecap="round" />
+        <text x="118" y="40" fontSize="12" fill="var(--dim)">低</text>
+      </svg>
+      <p className="jp-serif flex w-[176px] text-[40px] font-semibold leading-tight" aria-hidden>
+        <span className="w-[88px] text-center">ね</span>
+        <span className="w-[88px] text-center">こ</span>
+      </p>
+      <p className="mt-1.5 text-[13px] text-[var(--dim)]">
+        上段 = 读高，下段 = 读低，红竖线 = 音调落下的地方
+      </p>
+    </div>
+  );
+}
 
 const KANA_COLUMN = ["う", "く", "す", "つ", "ぬ", "ふ", "む", "ゆ", "る"];
 const BLOCK_FILLS = [
@@ -202,29 +226,32 @@ function Landing({ go }: { go: (v: View) => void }) {
           <div className="flex flex-col-reverse gap-5 lg:flex-row lg:items-stretch lg:justify-end lg:gap-6">
             <div className="block-hard w-full max-w-md rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-6 lg:self-center">
               <p className="text-sm font-semibold text-[var(--yamabuki-text)]">{d.tag}</p>
-              <p className="jp-serif mt-2 text-[40px] font-semibold leading-tight">{d.glyph}</p>
-              {d.pitch && (
-                <span className="mt-2 flex max-w-[180px] gap-1" aria-hidden>
-                  {d.pitch.map((hi, i) => (
-                    <span key={i} className={`h-1 flex-1 ${hi ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`} style={{ transform: hi ? "translateY(-4px)" : undefined }} />
+              <div className="mt-2">
+                {demo === 0 ? (
+                  <PitchDemo />
+                ) : demo === 1 ? (
+                  <Suspense fallback={<div className="mx-auto aspect-square w-full max-w-[248px] border border-[var(--border)]" aria-hidden />}><HeroWritingDemo /></Suspense>
+                ) : (
+                  <p className="jp-serif text-[40px] font-semibold leading-tight">{d.glyph}</p>
+                )}
+              </div>
+              {demo !== 1 && (
+                <ul className="mt-5 space-y-2.5">
+                  {(demo === 0 ? PITCH_OPTIONS : LOOKALIKE_OPTIONS).map((o) => (
+                    <li key={o.text}
+                      className={`flex min-h-11 items-center gap-2 rounded-[4px] border px-4 py-2.5 text-base ${
+                        o.state === "ok"
+                          ? "border-[var(--good-graphic)] bg-[var(--good-soft)] font-semibold text-[var(--good)]"
+                          : o.state === "bad"
+                            ? "border-[var(--bad-graphic)] bg-[var(--bad-soft)] text-[var(--bad)]"
+                            : "border-[var(--border)]"
+                      }`}>
+                      <span aria-hidden className="w-4 shrink-0 font-bold">{o.state === "ok" ? "✓" : o.state === "bad" ? "✕" : ""}</span>
+                      {o.text}
+                    </li>
                   ))}
-                </span>
+                </ul>
               )}
-              <ul className="mt-5 space-y-2.5">
-                {d.options.map((o) => (
-                  <li key={o.text}
-                    className={`flex min-h-11 items-center gap-2 rounded-[4px] border px-4 py-2.5 text-base ${
-                      o.state === "ok"
-                        ? "border-[var(--good-graphic)] bg-[var(--good-soft)] font-semibold text-[var(--good)]"
-                        : o.state === "bad"
-                          ? "border-[var(--bad-graphic)] bg-[var(--bad-soft)] text-[var(--bad)]"
-                          : "border-[var(--border)]"
-                    }`}>
-                    <span aria-hidden className="w-4 shrink-0 font-bold">{o.state === "ok" ? "✓" : o.state === "bad" ? "✕" : ""}</span>
-                    {o.text}
-                  </li>
-                ))}
-              </ul>
               <p className="mt-4 text-sm leading-relaxed text-[var(--dim)]">{d.note}</p>
               <div className="mt-5 flex gap-5 border-t border-[var(--border)] pt-3" role="tablist" aria-label="演示切换">
                 {DEMOS.map((t, i) => (

@@ -11,9 +11,11 @@ const SIZE = 300; // CSS px, square
 export function StrokeAnimation({
   data,
   playKey,
+  perStroke = 0.7,
 }: {
   data: StrokeData;
   playKey: number;
+  perStroke?: number;
 }) {
   const refs = useRef<Array<SVGPathElement | null>>([]);
   const [lengths, setLengths] = useState<number[]>([]);
@@ -22,7 +24,6 @@ export function StrokeAnimation({
     setLengths(refs.current.map((p) => (p ? p.getTotalLength() : 0)));
   }, [data, playKey]);
 
-  const perStroke = 0.7; // seconds per stroke
   return (
     <svg
       key={playKey}
@@ -329,3 +330,51 @@ export function WritingPad({
     </div>
   );
 }
+
+// Real tracing demo, same 米字格 + KanjiVG animation as the writing
+// exercises — not a multiple-choice stand-in. 語 (14 strokes) shows
+// the animation has something to teach.
+export function HeroWritingDemo() {
+  const [data, setData] = useState<StrokeData | null>(null);
+  const [playKey, setPlayKey] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    loadStrokes()
+      .then((all) => {
+        if (!cancelled) setData(all["語"] ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return (
+    <div>
+      <div className="relative mx-auto aspect-square w-full max-w-[248px] overflow-hidden border border-[var(--border)] bg-[var(--surface)]">
+        <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" aria-hidden>
+          <line x1="50" y1="0" x2="50" y2="100" stroke="var(--border)" strokeDasharray="3 3" />
+          <line x1="0" y1="50" x2="100" y2="50" stroke="var(--border)" strokeDasharray="3 3" />
+          <line x1="0" y1="0" x2="100" y2="100" stroke="var(--border)" strokeDasharray="3 3" opacity="0.5" />
+          <line x1="100" y1="0" x2="0" y2="100" stroke="var(--border)" strokeDasharray="3 3" opacity="0.5" />
+        </svg>
+        {data ? (
+          <div className="absolute inset-0">
+            <StrokeAnimation data={data} playKey={playKey} perStroke={0.38} />
+          </div>
+        ) : (
+          <div className="jp-serif absolute inset-0 flex select-none items-center justify-center text-[150px] leading-none text-[var(--accent)] opacity-15" aria-hidden>
+            語
+          </div>
+        )}
+      </div>
+      <p className="mt-3 flex items-center justify-between text-sm text-[var(--dim)]">
+        <span>「<span className="jp-serif">語</span>」14 画，课里在米字格里描一遍</span>
+        <button type="button" disabled={!data} onClick={() => setPlayKey((k) => k + 1)}
+          className="hvr-link min-h-11 shrink-0 px-2 font-medium text-[var(--accent)] underline underline-offset-4 disabled:opacity-40 disabled:no-underline">
+          重播笔顺
+        </button>
+      </p>
+    </div>
+  );
+}
+

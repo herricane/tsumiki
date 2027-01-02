@@ -2824,8 +2824,8 @@ function PitchReading({ word }: { word: NewWord }) {
     );
   }
   const segW = morae.some((m) => m.length > 1) ? 34 : 22; // px per mora; yoon morae （しゃ) need room for two glyphs
-  const highY = 2.5;
-  const lowY = 10.5;
+  const highY = 3;
+  const lowY = 14;
   const y = (i: number) => (pattern[i] === "H" ? highY : lowY);
   const dropAfterLast =
     word.pitchAccent !== null && word.pitchAccent === morae.length;
@@ -2848,12 +2848,12 @@ function PitchReading({ word }: { word: NewWord }) {
     <span
       className="mt-1.5 block"
       role="img"
-      aria-label={`读音 ${word.reading}，音调${word.pitchType} [${word.pitchAccent ?? ""}]，高低模式 ${pattern}`}
+      aria-label={`读音 ${word.reading}，音调${word.pitchType} [${word.pitchAccent ?? ""}]，高低模式 ${pattern.split("").map((c) => (c === "H" ? "高" : "低")).join("")}`}
     >
       <svg
         width={width}
-        height={13}
-        viewBox={`0 0 ${width} 13`}
+        height={17}
+        viewBox={`0 0 ${width} 17`}
         className="block text-[var(--accent)]"
         aria-hidden
       >
