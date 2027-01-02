@@ -769,7 +769,7 @@ async function sendResetMail(env: Env, email: string, link: string): Promise<boo
     body: JSON.stringify({
       from: env.RESET_FROM ?? "積み木 Tsumiki <no-reply@tsumiki.top>",
       to: [email],
-      subject: "重置你的積み木 Tsumiki 密码",
+      subject: "重置你的 Tsumiki 密码",
       text,
       html,
     }),
