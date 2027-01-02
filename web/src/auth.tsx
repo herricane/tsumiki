@@ -126,15 +126,17 @@ function Landing({ go }: { go: (v: View) => void }) {
         <section className="mt-20 border-t border-[var(--border)] py-10">
           <p className="jp-serif text-2xl font-semibold">66 课 · 969 题 · 五十音到 N5 全程</p>
           <p className="mt-2 max-w-2xl leading-relaxed text-[var(--dim)]">
-            假名、判断句、形容词、动词活用、比较、授受与自他——N5 词汇 674 词全覆盖，按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。
+            假名、判断句、形容词、动词活用、比较、授受与自他——按 OpenJLPT N5 词表，674 词全覆盖，按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。
           </p>
           <button type="button" onClick={() => go("register")}
             className="hvr-primary mt-8 min-h-12 bg-[var(--accent)] px-8 py-3.5 text-base font-medium text-[var(--on-accent)]">
             免费注册，开始第一课
           </button>
         </section>
-        <footer className="border-t border-[var(--border)] py-8 text-sm text-[var(--dim)]">
-          <p>課程数据：OpenJLPT · KanjiVG · Kanjium（CC BY-SA）</p>
+        <footer className="flex flex-wrap gap-x-6 gap-y-2 border-t border-[var(--border)] py-8 text-sm text-[var(--dim)]">
+          <a href="/privacy" className="hvr-link text-[var(--accent)]">隐私政策</a>
+          <a href="/terms" className="hvr-link text-[var(--accent)]">用户协议</a>
+          <span>課程数据：OpenJLPT · KanjiVG · Kanjium（CC BY-SA）</span>
         </footer>
       </main>
     </div>
@@ -151,6 +153,7 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
   const [providers, setProviders] = useState<{google:boolean;github:boolean}>({google:false,github:false});
   useEffect(() => { apiGet<{google:boolean;github:boolean}>("/api/auth/providers").then(setProviders).catch(()=>{}); }, []);
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
   const [notice] = useState(() => new URLSearchParams(window.location.search).get("auth_error") ?? "");
 
@@ -168,6 +171,10 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
 
   function submitPassword(ev: FormEvent) {
     ev.preventDefault();
+    if (mode === "register" && !agreed) {
+      setError("请先阅读并同意《用户协议》和《隐私政策》。");
+      return;
+    }
     void run(async () => {
       await apiPost(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
         email: email.trim(), password,
@@ -230,7 +237,20 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
           <input id="login-password" type="password" required minLength={8} value={password}
             autoComplete={mode === "register" ? "new-password" : "current-password"}
             onChange={(e) => setPassword(e.target.value)} placeholder="至少 8 位" className={inputClass} />
-          <button type="submit" disabled={busy} className={primaryClass}>
+          {mode === "register" && (
+            <div className="mt-5 flex min-h-11 items-start gap-2.5">
+              <input id="register-agree" type="checkbox" checked={agreed}
+                onChange={(e) => setAgreed(e.target.checked)}
+                className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]" />
+              <p className="text-sm leading-6 text-[var(--dim)]">
+                <label htmlFor="register-agree">我已阅读并同意</label>
+                《<a href="/terms" target="_blank" rel="noreferrer" className="text-[var(--accent)] underline underline-offset-4">用户协议</a>》
+                和
+                《<a href="/privacy" target="_blank" rel="noreferrer" className="text-[var(--accent)] underline underline-offset-4">隐私政策</a>》
+              </p>
+            </div>
+          )}
+          <button type="submit" disabled={busy || (mode === "register" && !agreed)} className={primaryClass}>
             {busy ? "请稍候…" : mode === "register" ? "注册并登录" : "登录"}
           </button>
           <button type="button" disabled={busy}
@@ -241,8 +261,8 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
         </form>
         {(providers.google || providers.github) && (
           <div className="mt-8 border-t border-[var(--border)] pt-6">
-            {providers.google && <a href="/api/auth/oauth/google" className="mt-3 block min-h-12 border border-[var(--border)] px-6 py-3.5 text-center text-base">用 Google 账号登录</a>}
-            {providers.github && <a href="/api/auth/oauth/github" className="mt-3 block min-h-12 border border-[var(--border)] px-6 py-3.5 text-center text-base">用 GitHub 账号登录</a>}
+            {providers.google && <a href="/api/auth/oauth/google" onClick={(e) => { if (mode === "register" && !agreed) { e.preventDefault(); setError("请先阅读并同意《用户协议》和《隐私政策》。"); } }} className="mt-3 block min-h-12 border border-[var(--border)] px-6 py-3.5 text-center text-base">用 Google 账号登录</a>}
+            {providers.github && <a href="/api/auth/oauth/github" onClick={(e) => { if (mode === "register" && !agreed) { e.preventDefault(); setError("请先阅读并同意《用户协议》和《隐私政策》。"); } }} className="mt-3 block min-h-12 border border-[var(--border)] px-6 py-3.5 text-center text-base">用 GitHub 账号登录</a>}
           </div>
         )}
 
@@ -256,6 +276,10 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
             {error}
           </p>
         )}
+        <footer className="mt-14 flex flex-wrap gap-x-6 gap-y-2 border-t border-[var(--border)] py-6 text-sm text-[var(--dim)]">
+          <a href="/privacy" className="hvr-link text-[var(--accent)]">隐私政策</a>
+          <a href="/terms" className="hvr-link text-[var(--accent)]">用户协议</a>
+        </footer>
       </main>
     </div>
   );

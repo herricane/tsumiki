@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { AuthGate } from "./auth";
+import { LegalPage } from "./legal";
 import "./theme.css";
 
 const queryClient = new QueryClient();
@@ -15,9 +16,15 @@ if (!rootEl) {
 createRoot(rootEl).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AuthGate>
-        <App />
-      </AuthGate>
+      {window.location.pathname === "/privacy" ? (
+        <LegalPage kind="privacy" />
+      ) : window.location.pathname === "/terms" ? (
+        <LegalPage kind="terms" />
+      ) : (
+        <AuthGate>
+          <App />
+        </AuthGate>
+      )}
     </QueryClientProvider>
   </StrictMode>,
 );

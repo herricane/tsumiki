@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiPost } from "./api";
+import { ApiError, apiPost } from "./api";
 import { HomeIcon, LogoutIcon, SettingsIcon } from "./icons";
 import {
   UNITS,
@@ -2143,6 +2143,50 @@ function SettingsView({
   onReset: () => void;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [accountMsg, setAccountMsg] = useState("");
+  const [showDelete, setShowDelete] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  async function exportData() {
+    setExporting(true);
+    setAccountMsg("");
+    try {
+      const data = await apiPost<unknown>("/api/account/export", {});
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `tsumiki-data-${localDateString()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setAccountMsg("数据已导出为 JSON 文件。");
+    } catch (e) {
+      setAccountMsg(e instanceof ApiError ? e.message : "导出失败，请稍后重试。");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function deleteAccount() {
+    setDeleting(true);
+    setAccountMsg("");
+    try {
+      await apiPost("/api/account/delete", {
+        confirm: deleteConfirm,
+        password: deletePassword || undefined,
+      });
+      forgetAuth();
+      window.location.href = "/";
+    } catch (e) {
+      setAccountMsg(e instanceof ApiError ? e.message : "删除失败，请稍后重试。");
+      setDeleting(false);
+    }
+  }
   const romajiOptions: Array<{
     value: "auto" | "always" | "never";
     label: string;
@@ -2336,7 +2380,7 @@ function SettingsView({
           <div className="min-w-0">
             <h2 className="text-lg font-semibold">账号</h2>
             <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              退出后需要重新用邮箱验证码登录，学习进度不会受影响。
+              退出后需要重新登录，学习进度不会受影响。
             </p>
           </div>
           <button
@@ -2387,6 +2431,92 @@ function SettingsView({
             >
               重置学习进度
             </button>
+          )}
+        </section>
+
+        {/* Data export */}
+        <section aria-label="导出我的数据" className="border-t border-[var(--border)] py-6">
+          <h2 className="text-lg font-semibold">导出我的数据</h2>
+          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+            下载一份 JSON，包含账号邮箱、学习进度、错题、复习排期、成就与设置，不含密码等秘密。
+          </p>
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void exportData()}
+            className="hvr-link mt-3 min-h-11 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4 disabled:opacity-50"
+          >
+            {exporting ? "正在导出…" : "导出我的数据"}
+          </button>
+          <p className="mt-2 flex flex-wrap gap-x-6 text-sm">
+            <a href="/privacy" className="hvr-link text-[var(--accent)]">隐私政策</a>
+            <a href="/terms" className="hvr-link text-[var(--accent)]">用户协议</a>
+          </p>
+        </section>
+
+        {/* Delete account */}
+        <section aria-label="删除账号" className="border-t border-[var(--border)] py-6">
+          <h2 className="text-lg font-semibold">删除账号</h2>
+          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+            删除账号与全部学习数据，立即生效且不能恢复。建议先导出数据再删除。
+          </p>
+          {showDelete ? (
+            <div className="mt-4 max-w-md">
+              <label htmlFor="delete-confirm" className="text-base font-medium">
+                输入「删除账号」确认
+              </label>
+              <input
+                id="delete-confirm"
+                type="text"
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                placeholder="删除账号"
+                className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--bad)]"
+              />
+              <label htmlFor="delete-password" className="mt-5 block text-base font-medium">
+                账号密码
+              </label>
+              <input
+                id="delete-password"
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="设过密码的账号必填，第三方登录账号留空"
+                className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--bad)]"
+              />
+              <span className="mt-4 flex flex-wrap gap-x-6">
+                <button
+                  type="button"
+                  disabled={deleting || deleteConfirm !== "删除账号"}
+                  onClick={() => void deleteAccount()}
+                  className="hvr-link min-h-11 font-medium text-[var(--bad)] underline underline-offset-4 disabled:opacity-40"
+                >
+                  {deleting ? "正在删除…" : "确定删除账号"}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => { setShowDelete(false); setDeleteConfirm(""); setDeletePassword(""); }}
+                  className="hvr-link min-h-11 text-[var(--accent)] underline underline-offset-4"
+                >
+                  取消
+                </button>
+              </span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowDelete(true)}
+              className="hvr-link mt-3 min-h-11 text-base font-medium text-[var(--bad)] underline decoration-[var(--border)] underline-offset-4"
+            >
+              删除账号
+            </button>
+          )}
+          {accountMsg && (
+            <p role="status" className="mt-4 text-base leading-relaxed text-[var(--accent)]">
+              {accountMsg}
+            </p>
           )}
         </section>
       </div>

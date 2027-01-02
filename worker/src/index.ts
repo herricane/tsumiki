@@ -22,11 +22,15 @@
 //   POST /api/writing/record     (recordWritingPractice)
 //   POST /api/settings           (updateSettings)
 //   POST /api/progress/reset     (resetProgress)
+//   POST /api/account/export     (self-service data export)
+//   POST /api/account/delete     (self-service account deletion)
 
 import { z } from "zod";
 import {
   AuthError,
   clearSessionCookie,
+  deleteAccount,
+  exportAccountData,
   loginPassword,
   logout,
   oauthCallback,
@@ -169,6 +173,8 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       "/api/writing/record",
       "/api/settings",
       "/api/progress/reset",
+      "/api/account/export",
+      "/api/account/delete",
     ]);
     if (!progressRoutes.has(path)) {
       return errorJson(404, "not_found", "接口不存在。");
@@ -203,6 +209,17 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
         return json(await recordWritingPractice(db, user.id, await parseBody(request, recordWritingRequest)));
       case "/api/settings":
         return json(await updateSettings(db, user.id, await parseBody(request, updateSettingsRequest)));
+      case "/api/account/export":
+        await readJson(request).catch(() => ({}));
+        return json(await exportAccountData(env, user));
+      case "/api/account/delete": {
+        const body = await parseBody(request, z.object({
+          password: z.string().max(200).optional(),
+          confirm: z.string().max(50).optional(),
+        }));
+        const result = await deleteAccount(env, user, body);
+        return json(result, 200, { "set-cookie": clearSessionCookie() });
+      }
       case "/api/progress/reset":
         await readJson(request).catch(() => ({}));
         return json(await resetProgress(db, user.id));

@@ -15,7 +15,7 @@
 //   (RESEND_API_KEY + EMAIL_FROM). With neither configured, code
 //   requests fail with a clear error and the login link is the way in.
 
-import { first, run } from "./db";
+import { all, first, run } from "./db";
 import type { Env } from "./env";
 
 export const SESSION_COOKIE = "tsumiki_session";
@@ -433,6 +433,94 @@ export async function loginPassword(env: Env, rawEmail: string, password: string
   const { cookie } = await createSession(env, row.id);
   return { user: { id: row.id, email: row.email }, cookie };
 }
+
+// ---- Self-service data export & account deletion (settings page) ----
+// Export contains everything stored about the user except secrets
+// (password hash, session/token hashes are never included).
+export async function exportAccountData(env: Env, user: AuthedUser) {
+  await ensureAuthSchema(env);
+  const db = env.DB;
+  const account = await first<{ id: string; email: string; created_at: number; password_hash: string | null }>(
+    db, "SELECT id,email,created_at,password_hash FROM users WHERE id=?", user.id);
+  if (!account) throw new AuthError(404, "user_not_found", "账号不存在。");
+  const [oauth, progress, lessons, mistakes, dailyXp, achievements, celebrations, knowledge, unitTests] =
+    await Promise.all([
+      all(db, "SELECT provider,provider_user_id,created_at FROM oauth_accounts WHERE user_id=?", user.id),
+      first(db, "SELECT * FROM progress WHERE user_id=?", user.id),
+      all(db, "SELECT lesson_id,status,best_score,best_total,attempts,updated_at FROM lesson_status WHERE user_id=? ORDER BY lesson_id", user.id),
+      all<{ exercise_key: string; exercise_json: string; wrong_count: number; last_wrong_at: number }>(
+        db, "SELECT exercise_key,exercise_json,wrong_count,last_wrong_at FROM mistakes WHERE user_id=? ORDER BY last_wrong_at", user.id),
+      all(db, "SELECT date,xp,updated_at FROM daily_xp WHERE user_id=? ORDER BY date", user.id),
+      all(db, "SELECT achievement_id,rank,refresh_count,unlocked_at,updated_at FROM achievements WHERE user_id=?", user.id),
+      all(db, "SELECT unit_id,celebrated_at FROM unit_celebrations WHERE user_id=?", user.id),
+      all(db, "SELECT kp_id,lesson_id,kind,label,stage,interval_days,due_date,correct_count,wrong_count,introduced_at,last_reviewed_at,updated_at FROM knowledge_points WHERE user_id=? ORDER BY kp_id", user.id),
+      all(db, "SELECT unit_id,best_score,best_total,attempts,last_score,last_total,updated_at FROM unit_tests WHERE user_id=?", user.id),
+    ]);
+  return {
+    exportedAt: new Date().toISOString(),
+    account: {
+      id: account.id,
+      email: account.email,
+      createdAt: account.created_at,
+      hasPassword: account.password_hash !== null,
+      oauthAccounts: oauth,
+    },
+    progress,
+    lessons,
+    mistakes: mistakes.map((m) => ({
+      exerciseKey: m.exercise_key,
+      exercise: JSON.parse(m.exercise_json) as unknown,
+      wrongCount: m.wrong_count,
+      lastWrongAt: m.last_wrong_at,
+    })),
+    dailyXp,
+    achievements,
+    unitCelebrations: celebrations,
+    knowledgePoints: knowledge,
+    unitTests,
+  };
+}
+
+// Deletes every row belonging to the user, atomically. Accounts with a
+// password must re-enter it; OAuth-only accounts confirm with the
+// exact phrase. The caller clears the session cookie.
+export async function deleteAccount(
+  env: Env,
+  user: AuthedUser,
+  input: { password?: string; confirm?: string },
+): Promise<{ ok: true }> {
+  await ensureAuthSchema(env);
+  const row = await first<{ email: string; password_hash: string | null }>(
+    env.DB, "SELECT email,password_hash FROM users WHERE id=?", user.id);
+  if (!row) throw new AuthError(404, "user_not_found", "账号不存在。");
+  if (input.confirm !== "删除账号") {
+    throw new AuthError(400, "confirm_required", "请输入「删除账号」确认。");
+  }
+  if (row.password_hash) {
+    if (!input.password || !(await verifyPassword(input.password, row.password_hash))) {
+      throw new AuthError(401, "invalid_credentials", "密码不正确，账号未删除。");
+    }
+  }
+  const db = env.DB;
+  const byUser = (table: string) => db.prepare(`DELETE FROM ${table} WHERE user_id=?`).bind(user.id);
+  await db.batch([
+    byUser("mistakes"),
+    byUser("lesson_status"),
+    byUser("daily_xp"),
+    byUser("achievements"),
+    byUser("unit_celebrations"),
+    byUser("knowledge_points"),
+    byUser("unit_tests"),
+    byUser("progress"),
+    byUser("sessions"),
+    byUser("oauth_accounts"),
+    db.prepare("DELETE FROM login_tokens WHERE email=?").bind(row.email),
+    db.prepare("DELETE FROM otp_codes WHERE email=?").bind(row.email),
+    db.prepare("DELETE FROM users WHERE id=?").bind(user.id),
+  ]);
+  return { ok: true };
+}
+
 // OAuth: authorization-code flow. State cookie guards CSRF.
 export type OAuthProvider = "google" | "github";
 function oauthConfig(env: Env, p: OAuthProvider) {
