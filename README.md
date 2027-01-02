@@ -2,7 +2,7 @@
 
 面向中文初学者的互动式日语学习网页：像搭积木一样，一课一课把假名、词汇和语法垒起来。
 
-**在线体验：https://tsumiki.xu6648.workers.dev**（免费注册，手机和电脑打开是同一份进度）
+在线体验：[tsumiki.xu6648.workers.dev](https://tsumiki.xu6648.workers.dev)（免费注册，手机和电脑打开是同一份进度）
 
 ![Tsumiki 首页（桌面端）](docs/images/home-desktop.svg)
 
@@ -41,7 +41,7 @@ node ../scripts/decode-audio.mjs  # 还原预生成音频
 npm run dev                      # http://localhost:5173
 ```
 
-部署到 Cloudflare、OAuth 配置、一次性登录链接、进度迁移、安全设计与 API 一览见 **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**。
+部署到 Cloudflare、OAuth 配置、一次性登录链接、进度迁移、安全设计与 API 一览见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 
 ## 技术栈
 
