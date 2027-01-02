@@ -135,9 +135,9 @@ body {
   --rank-8: #b8381a;
   --on-rank-8: #ffffff;
   --rank-ink-8: #b8381a;
-  --rank-9: #1d2433;
-  --on-rank-9: #f2b33d;
-  --rank-ink-9: #855a10;
+  --rank-9: #6d28a8;
+  --on-rank-9: #ffffff;
+  --rank-ink-9: #5b21b6;
   --radius: 2px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface);
@@ -207,9 +207,9 @@ body {
   --rank-8: #ef5a32;
   --on-rank-8: #2a120c;
   --rank-ink-8: #f4724f;
-  --rank-9: #f2b441;
-  --on-rank-9: #1d2433;
-  --rank-ink-9: #f2b441;
+  --rank-9: #7c3aed;
+  --on-rank-9: #ffffff;
+  --rank-ink-9: #c4b5fd;
 }
 
 /* Block lift: a light, soft shadow only — small offset, low

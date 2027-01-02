@@ -238,7 +238,7 @@ function AchievementDemo() {
               <AchievementName def={def2} />
             </p>
             <p className="mt-1 flex items-center gap-3">
-              <span className="text-sm font-semibold leading-none" style={{ color: rankInkColor(2) }}>
+              <span className="shrink-0 whitespace-nowrap text-sm font-semibold leading-none" style={{ color: rankInkColor(2) }}>
                 白银
               </span>
               <span className="text-sm text-[var(--dim)]">{def2.condition}</span>
@@ -253,7 +253,9 @@ function AchievementDemo() {
             <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full"
               style={{
                 background: rankColor(i + 1),
-                boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent)",
+                boxShadow: i === 8
+                  ? "inset 0 0 0 1.5px var(--on-rank-9)"
+                  : "inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent)",
               }} />
             <span className={i + 1 === rank ? "font-semibold" : "text-[var(--dim)]"}>
               {name}

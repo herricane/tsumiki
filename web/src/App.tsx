@@ -2007,7 +2007,9 @@ function AchievementsView({
                 // Hairline ring so bright seals （白金/黄金） keep an
                 // edge against the pale ground in light mode.
                 boxShadow:
-                  "inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent)",
+                  i === 8
+                    ? "inset 0 0 0 1.5px var(--on-rank-9)"
+                    : "inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent)",
               }}
             />
             <span className={highestRank === i + 1 ? "font-semibold" : "text-[var(--dim)]"}>
