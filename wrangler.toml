@@ -23,7 +23,9 @@ APP_NAME = "Tsumiki · 積み木"
 CURRENT_CATALOG_HASH = "864:1mf93dd"
 # Optional Turnstile bot check (public site key; secret is a Worker
 # secret). Both must be set to enable. See docs/DEPLOYMENT.md.
-TURNSTILE_SITE_KEY = "0x4AAAAAAHNbWRy4c8fXD0j6"
+# Turnstile temporarily disabled 2027-01-02 (mainland loading instability);
+# re-enable by uncommenting. Secret/widget retained in Cloudflare.
+# TURNSTILE_SITE_KEY = "0x4AAAAAAHNbWRy4c8fXD0j6"
 
 
 # Abuse guard: Workers Rate Limiting bindings (free plan, per

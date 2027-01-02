@@ -2824,8 +2824,10 @@ function PitchReading({ word }: { word: NewWord }) {
     );
   }
   const segW = morae.some((m) => m.length > 1) ? 34 : 22; // px per mora; yoon morae （しゃ) need room for two glyphs
+  // Textbook annotation weight: a thin mark above the kana, one
+  // small step (7px against 17px kana) — kana stay the subject.
   const highY = 3;
-  const lowY = 14;
+  const lowY = 10;
   const y = (i: number) => (pattern[i] === "H" ? highY : lowY);
   const dropAfterLast =
     word.pitchAccent !== null && word.pitchAccent === morae.length;
@@ -2852,8 +2854,8 @@ function PitchReading({ word }: { word: NewWord }) {
     >
       <svg
         width={width}
-        height={17}
-        viewBox={`0 0 ${width} 17`}
+        height={13}
+        viewBox={`0 0 ${width} 13`}
         className="block text-[var(--accent)]"
         aria-hidden
       >
@@ -2861,7 +2863,7 @@ function PitchReading({ word }: { word: NewWord }) {
           d={d}
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={1.6}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -2871,7 +2873,7 @@ function PitchReading({ word }: { word: NewWord }) {
             d={drop}
             fill="none"
             stroke="var(--vermilion)"
-            strokeWidth={2.4}
+            strokeWidth={2}
             strokeLinecap="round"
           />
         ))}

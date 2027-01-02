@@ -132,26 +132,26 @@ const LOOKALIKE_OPTIONS = [
   { text: "安静", state: "" },
 ] as const;
 
-// ねこ is 頭高型: ね high, こ low. Draw the step at a size a
-// first-time visitor can read — high segment up, vermilion drop,
-// low segment down, each mora under its own segment.
+// ねこ is 頭高型: ね high, こ low. Textbook-style annotation: the
+// kana are the subject, the pitch mark is a thin line hugging the
+// top of each mora — one small step down, vermilion tick at the fall.
 function PitchDemo() {
   return (
     <div>
-      <svg width="176" height="62" viewBox="0 0 176 62" className="block" role="img"
+      <div className="w-[112px]" role="img"
         aria-label="ねこ 的音调：ね 读高，こ 读低，音调在两拍之间落下">
-        <text x="38" y="11" fontSize="12" fill="var(--dim)">高</text>
-        <path d="M4 20 H88" stroke="var(--accent)" strokeWidth="5" strokeLinecap="round" />
-        <path d="M88 20 V48" stroke="var(--vermilion)" strokeWidth="5" strokeLinecap="round" />
-        <path d="M88 48 H172" stroke="var(--dim)" strokeWidth="5" strokeLinecap="round" />
-        <text x="118" y="40" fontSize="12" fill="var(--dim)">低</text>
-      </svg>
-      <p className="jp-serif flex w-[176px] text-[40px] font-semibold leading-tight" aria-hidden>
-        <span className="w-[88px] text-center">ね</span>
-        <span className="w-[88px] text-center">こ</span>
-      </p>
-      <p className="mt-1.5 text-[13px] text-[var(--dim)]">
-        上段 = 读高，下段 = 读低，红竖线 = 音调落下的地方
+        <svg width="112" height="14" viewBox="0 0 112 14" className="block" aria-hidden>
+          <path d="M3 4 H55" stroke="var(--accent)" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M55 4 V11" stroke="var(--vermilion)" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M55 11 H109" stroke="var(--accent)" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+        <p className="jp-serif flex text-[44px] font-semibold leading-tight" aria-hidden>
+          <span className="w-[56px] text-center">ね</span>
+          <span className="w-[56px] text-center">こ</span>
+        </p>
+      </div>
+      <p className="mt-1 text-xs text-[var(--dim)]">
+        假名上方细线：在线上读高，落下读低
       </p>
     </div>
   );

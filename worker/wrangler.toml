@@ -36,7 +36,9 @@ CURRENT_CATALOG_HASH = "864:1mf93dd"
 # Optional Turnstile bot check: set the public site key here and the
 # secret via `wrangler secret put TURNSTILE_SECRET_KEY`. Both must be
 # set to enable; unset = disabled. See docs/DEPLOYMENT.md.
-TURNSTILE_SITE_KEY = "0x4AAAAAAHNbWRy4c8fXD0j6"
+# Turnstile temporarily disabled 2027-01-02 (mainland loading instability);
+# re-enable by uncommenting. Secret/widget retained in Cloudflare.
+# TURNSTILE_SITE_KEY = "0x4AAAAAAHNbWRy4c8fXD0j6"
 
 
 # Abuse guard: Workers Rate Limiting bindings (free plan, per
