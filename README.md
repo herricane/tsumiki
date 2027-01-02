@@ -3,7 +3,7 @@
 <h1 align="center">積み木 Tsumiki</h1>
 
 <p align="center"><strong>一课一块，把日语搭起来。</strong><br>
-面向中文初学者的互动式日语学习网页：66 课 969 题，从五十音到 N5，听说读写全覆盖。<br>
+面向中文母语者的互动式日语学习网页：66 课 969 题，从五十音到 N5，听说读写全覆盖。<br>
 没有广告、没有能量限制，只有学习、答题、升级的正反馈。</p>
 
 <p align="center"><a href="https://tsumiki.top"><strong>tsumiki.top</strong></a> · <a href="https://tsumiki.xu6648.workers.dev">备用地址</a> · <a href="docs/FORKING.md">二开指南</a></p>
