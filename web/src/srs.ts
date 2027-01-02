@@ -854,10 +854,263 @@ export function kanaCoverageRaws(lesson: Lesson, salt: number): RawExercise[] {
   return raws;
 }
 
-// Authored questions + coverage drills: the count the lesson page
-// and home focal area advertise (interleaved review excluded).
+// ---- Within-lesson new-word reinforcement ----
+// A new word seen once in its lesson is mostly forgotten by the next
+// day, so core new words are brought back 2-3 times inside the same
+// lesson with rotating question stages （认读 choice_zh -> 听辨
+// listen_choice -> 产出 choice_ja/listen_type), generated like review
+// questions. The lesson total stays ~15: generated repeats first fill
+// the gap to 15, then replace low-value authored duplicates (repeated
+// plain choice questions, preferring ones testing non-core words or
+// words already covered twice). Later lessons introduce 9-21 words;
+// only core words (scored by dialogue/grammar/exercise presence, top
+// 4) get the full rotation, the rest rely on SRS review. Generated
+// repeats are __drill (1 XP, no combo bonus) so repetition cannot
+// inflate XP. Count is salt-independent; salt re-rolls distractors
+// and the production variant.
+const LESSON_TARGET = 15;
+const REINFORCE_CAP = 6;
+type Stage = "recognize" | "listen" | "produce";
+const STAGE_ORDER: Stage[] = ["recognize", "listen", "produce"];
+function stageOf(type: string): Stage | null {
+  if (type === "choice_zh" || type === "kana_read") return "recognize";
+  if (type === "listen_choice" || type === "kana_write") return "listen";
+  if (
+    type === "choice_ja" ||
+    type === "listen_type" ||
+    type === "speak" ||
+    type === "fill_blank" ||
+    type === "build_sentence"
+  )
+    return "produce";
+  return null;
+}
+
+function reinforceRaw(
+  lesson: Lesson,
+  kp: KnowledgePoint,
+  stage: Stage,
+  salt: number,
+): RawExercise {
+  const seed = `reinforce:${lesson.id}:${kp.id}:${stage}:${salt}`;
+  const base: RawExercise = {
+    id: `reinforce:${lesson.id}:${kp.label}:${stage}`,
+    __kpId: kp.id,
+    __drill: true,
+  };
+  const explanation = `「${kp.label}」${kp.reading && kp.reading !== kp.label ? `（${kp.reading}）` : ""}是“${kp.meaningZh}”。`;
+  if (stage === "listen") {
+    return {
+      ...base,
+      type: "listen_choice",
+      prompt_zh: "听一听，选出中文意思",
+      audio_text: kp.label,
+      reading: kp.reading,
+      options: shuffled(
+        [kp.meaningZh, ...distractors(kp, (p) => p.meaningZh, seed, kp.lessonIndex)],
+        `${seed}:opts`,
+      ),
+      answer: kp.meaningZh,
+      explanation_zh: explanation,
+    };
+  }
+  if (stage === "produce") {
+    // Alternate recall direction: meaning -> word, or hear -> type kana.
+    if (kp.reading && hashOf(seed) % 2 === 0) {
+      return {
+        ...base,
+        type: "listen_type",
+        prompt_zh: "听读音，用假名打出来",
+        audio_text: kp.label,
+        reading: kp.romaji,
+        hint: kp.meaningZh,
+        answer: kp.reading,
+        explanation_zh: explanation,
+      };
+    }
+    return {
+      ...base,
+      type: "choice_ja",
+      prompt_zh: `“${kp.meaningZh}”用日语怎么说？`,
+      options: shuffled(
+        [kp.label, ...distractors(kp, (p) => p.label, seed, kp.lessonIndex)],
+        `${seed}:opts`,
+      ),
+      answer: kp.label,
+      explanation_zh: explanation,
+    };
+  }
+  return {
+    ...base,
+    type: "choice_zh",
+    prompt_zh: `「${kp.label}」是什么意思？`,
+    word: kp.label,
+    reading: kp.reading,
+    options: shuffled(
+      [kp.meaningZh, ...distractors(kp, (p) => p.meaningZh, seed, kp.lessonIndex)],
+      `${seed}:opts`,
+    ),
+    answer: kp.meaningZh,
+    explanation_zh: explanation,
+  };
+}
+
+export function reinforceLesson(
+  lesson: Lesson,
+  salt: number,
+): { kept: RawExercise[]; generated: RawExercise[] } {
+  const authored = lesson.exercises;
+  if (lesson.type === "kana") return { kept: authored, generated: [] };
+  const words = (KPS_BY_LESSON.get(lesson.id) ?? []).filter(
+    (kp) => kp.kind === "word" && kp.meaningZh,
+  );
+  if (words.length === 0) return { kept: authored, generated: [] };
+
+  const appearancesOf = (raws: RawExercise[]) => {
+    const map = new Map<string, { count: number; stages: Set<Stage> }>();
+    const bump = (id: string, stage: Stage | null) => {
+      const entry = map.get(id) ?? { count: 0, stages: new Set<Stage>() };
+      entry.count++;
+      if (stage) entry.stages.add(stage);
+      map.set(id, entry);
+    };
+    for (const raw of raws) {
+      const stage = stageOf(str(raw.type));
+      const ids = exerciseKpIds(lesson.id, raw);
+      for (const id of ids) bump(id, stage);
+      // A core word inside a sentence question is real exposure even
+      // though the point mapping credits the grammar point.
+      const haystack = [
+        str(raw.audio_text),
+        str(raw.text),
+        str(raw.sentence),
+        Array.isArray(raw.tokens) ? raw.tokens.join("") : "",
+      ].join("");
+      if (haystack) {
+        for (const kp of words) {
+          if (!ids.includes(kp.id) && haystack.includes(kp.label)) {
+            bump(kp.id, stage);
+          }
+        }
+      }
+    }
+    return map;
+  };
+  const authoredAppearances = appearancesOf(authored);
+
+  // Core words: all of them in early lessons; in later lessons the
+  // ones the lesson itself leans on (dialogue / grammar examples /
+  // directly tested), top 6.
+  let core: KnowledgePoint[];
+  if (words.length <= 8) {
+    core = words;
+  } else {
+    const dialogue = lesson.dialogue.map((d) => d.ja).join("");
+    const examples = (lesson.grammar?.examples ?? []).map((e) => e.ja).join("");
+    core = words
+      .map((kp, i) => ({
+        kp,
+        i,
+        score:
+          (dialogue.includes(kp.label) ? 2 : 0) +
+          (examples.includes(kp.label) ? 2 : 0) +
+          ((authoredAppearances.get(kp.id)?.count ?? 0) > 0 ? 2 : 0),
+      }))
+      .sort((a, b) => b.score - a.score || a.i - b.i)
+      .slice(0, 4)
+      .map((x) => x.kp);
+  }
+  const coreIds = new Set(core.map((kp) => kp.id));
+
+  // Low-value authored duplicates that may be replaced: plain choice
+  // questions, non-core words first, then core words already covered
+  // at least twice, then a core word's single appearance (the
+  // generated repeat replaces it with a rotated stage, and the queue
+  // below is computed after dropping, so coverage is restored).
+  // Sentence/writing/speaking/grammar questions are never dropped.
+  const droppable = authored
+    .map((raw, i) => ({ raw, i }))
+    .filter(({ raw }) => {
+      const t = str(raw.type);
+      return t === "choice_zh" || t === "choice_ja" || t === "listen_choice";
+    })
+    .sort((a, b) => {
+      const score = (raw: RawExercise) => {
+        const ids = exerciseKpIds(lesson.id, raw);
+        if (ids.length === 0 || ids.every((id) => !coreIds.has(id))) return 0;
+        if (ids.every((id) => (authoredAppearances.get(id)?.count ?? 0) >= 2))
+          return 1;
+        return 2;
+      };
+      return score(a.raw) - score(b.raw) || b.i - a.i;
+    });
+
+  const target = LESSON_TARGET + 1; // ~15: 16 keeps core coverage intact
+  const deficitToTwo = core.reduce(
+    (sum, kp) =>
+      sum + Math.max(0, 2 - (authoredAppearances.get(kp.id)?.count ?? 0)),
+    0,
+  );
+  const genCount = Math.min(
+    REINFORCE_CAP,
+    Math.max(
+      deficitToTwo,
+      target - authored.length + Math.min(droppable.length, 6),
+    ),
+    // Never let the total balloon: repeats beyond what dropping can
+    // offset (plus one) are trimmed.
+    target - authored.length + droppable.length + 1,
+  );
+  if (genCount <= 0) return { kept: authored, generated: [] };
+  const needDrop = Math.min(
+    droppable.length,
+    Math.max(0, authored.length + genCount - target),
+  );
+  const dropIdx = new Set(droppable.slice(0, needDrop).map((x) => x.i));
+  const kept = authored.filter((_, i) => !dropIdx.has(i));
+
+  // Desired repeats from what actually remains: first bring every
+  // core word to 2 appearances, then to 3, always filling the
+  // earliest missing stage so types rotate instead of repeating.
+  const appearances = appearancesOf(kept);
+  const planned = new Map(
+    core.map((kp) => [kp.id, appearances.get(kp.id)?.count ?? 0]),
+  );
+  const plannedStages = new Map(
+    core.map((kp) => [kp.id, new Set(appearances.get(kp.id)?.stages ?? [])]),
+  );
+  // Water-filling: always reinforce the currently least-seen core
+  // word next, so a word the authored questions never tested gets
+  // its second appearance before others get a third.
+  const queue: Array<{ kp: KnowledgePoint; stage: Stage }> = [];
+  while (queue.length < REINFORCE_CAP) {
+    const next = core
+      .filter((kp) => (planned.get(kp.id) ?? 0) < 3)
+      .sort(
+        (a, b) =>
+          (planned.get(a.id) ?? 0) - (planned.get(b.id) ?? 0) ||
+          core.indexOf(a) - core.indexOf(b),
+      )[0];
+    if (!next) break;
+    const stages = plannedStages.get(next.id) as Set<Stage>;
+    const stage =
+      STAGE_ORDER.find((s) => !stages.has(s)) ?? "produce";
+    queue.push({ kp: next, stage });
+    planned.set(next.id, (planned.get(next.id) ?? 0) + 1);
+    stages.add(stage);
+  }
+  const generated = queue
+    .slice(0, genCount)
+    .map(({ kp, stage }) => reinforceRaw(lesson, kp, stage, salt));
+  return { kept, generated };
+}
+
+// Authored questions (after reinforcement replacement) + generated
+// repeats + kana coverage drills: the count the lesson page and home
+// focal area advertise (interleaved review excluded).
 export function lessonQuestionCount(lesson: Lesson): number {
-  return lesson.exercises.length + kanaCoverageRaws(lesson, 0).length;
+  const { kept, generated } = reinforceLesson(lesson, 0);
+  return kept.length + generated.length + kanaCoverageRaws(lesson, 0).length;
 }
 
 export interface ReviewEntry {

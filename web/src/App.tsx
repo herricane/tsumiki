@@ -64,6 +64,7 @@ import {
   interleaveEntries,
   interleaveItems,
   kanaCoverageRaws,
+  reinforceLesson,
   lessonIndexOf,
   lessonQuestionCount,
   reviewCountFor,
@@ -123,11 +124,13 @@ function lessonSessionItems(
   lesson: Lesson,
   data: ProgressState,
 ): { items: SessionItem[]; reviewCount: number } {
-  const authored = buildItems(lesson.id, lesson.exercises);
-  const drills = buildItems(
-    lesson.id,
-    kanaCoverageRaws(lesson, Math.floor(Math.random() * 1_000_000_000)),
-  );
+  const salt = Math.floor(Math.random() * 1_000_000_000);
+  const { kept, generated } = reinforceLesson(lesson, salt);
+  const authored = buildItems(lesson.id, kept);
+  const drills = buildItems(lesson.id, [
+    ...kanaCoverageRaws(lesson, salt),
+    ...generated,
+  ]);
   const newItems = interleaveItems(authored, drills);
   if (!data.interleaveReview) return { items: newItems, reviewCount: 0 };
   const entries = interleaveEntries(
