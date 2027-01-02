@@ -90,57 +90,191 @@ const FEATURES: [string, string][] = [
   ["游戏感只激励", "连对、经验、每日目标、九段位印章成就。没有能量限制，没有广告，答错不扣分。"],
 ];
 
+// Hero demo previews: real lesson mechanics, not screenshots.
+// Clicking a kana block (or a tab) switches the preview; the three
+// demos are the product's differentiators — pitch line, stroke
+// order, kanji false friends.
+const DEMOS = [
+  {
+    tab: "音调高低线",
+    tag: "听辨 · 音调",
+    glyph: "ねこ",
+    pitch: [true, false],
+    options: [
+      { text: "猫（頭高型）", state: "ok" },
+      { text: "犬", state: "" },
+      { text: "鸟", state: "bad" },
+    ],
+    note: "每个新词都标音调高低线，听辨题专练长音、促音和音调对立。",
+  },
+  {
+    tab: "笔顺描红",
+    tag: "书写 · 笔顺",
+    glyph: "木",
+    pitch: null,
+    options: [
+      { text: "1 横 → 2 竖", state: "ok" },
+      { text: "3 撇 → 4 捺", state: "" },
+      { text: "在米字格里描一遍", state: "" },
+    ],
+    note: "540 个汉字带笔顺动画和描红练习，写错顺序当场指出。",
+  },
+  {
+    tab: "汉字假朋友",
+    tag: "新词 · 警示",
+    glyph: "安い",
+    pitch: null,
+    options: [
+      { text: "便宜", state: "ok" },
+      { text: "安全", state: "bad" },
+      { text: "安静", state: "" },
+    ],
+    note: "同形异义先提醒：安い 是便宜，不是安全。为中文母语者标坑。",
+  },
+] as const;
+
+const KANA_COLUMN = ["う", "く", "す", "つ", "ぬ", "ふ", "む", "ゆ", "る"];
+const BLOCK_FILLS = [
+  "bg-[var(--block-blue)] text-[var(--on-block-blue)]",
+  "bg-[var(--block-yellow)] text-[var(--on-block-yellow)]",
+  "bg-[var(--block-green)] text-[var(--on-block-green)]",
+];
+
 function Landing({ go }: { go: (v: View) => void }) {
+  const [demo, setDemo] = useState(0);
+  const [activeKana, setActiveKana] = useState(3); // つ
+  const d = DEMOS[demo] ?? DEMOS[0];
+  const pickKana = (i: number) => {
+    setActiveKana(i);
+    setDemo(i % DEMOS.length);
+  };
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
-      <header className="mx-auto flex w-full max-w-5xl items-baseline justify-between px-6 pt-5">
-        <p className="jp-serif text-lg font-semibold">積み木 <span className="text-[var(--dim)]">Tsumiki</span></p>
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-5">
+        <p className="flex items-center gap-2.5 text-lg font-semibold">
+          <span aria-hidden className="jp-serif block-hard-sm flex h-9 w-9 items-center justify-center rounded-[4px] bg-[var(--seal)] text-lg font-bold text-white">つ</span>
+          <span className="jp-serif">積み木</span> <span className="text-[var(--dim)]">Tsumiki</span>
+        </p>
         <nav className="flex items-baseline gap-6 text-base">
           <button type="button" onClick={() => go("login")} className="hvr-link min-h-11 text-[var(--accent)]">登录</button>
           <button type="button" onClick={() => go("register")} className="hvr-link min-h-11 text-[var(--accent)]">注册</button>
         </nav>
       </header>
-      <main className="view-in mx-auto w-full max-w-5xl px-6 pb-safe">
-        <section className="pt-14 md:pt-24">
-          <p className="zh-serif text-lg text-[var(--dim)]"><span className="jp-serif">つみき</span> · 像搭积木一样学日语</p>
-          <h1 className="zh-serif mt-3 max-w-3xl text-[40px] font-semibold leading-tight md:text-[56px]">
-            一课一块，<br />把日语搭起来。
-          </h1>
-          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-[var(--dim)]">
-            从五十音到 N5 的互动课程：听说读写全覆盖、音调标注、间隔复习、段位成就。
-            没有能量限制，没有广告，只有学习、答题、升级的正反馈。
-          </p>
-          <div className="mt-10 flex flex-wrap items-center gap-6">
-            <button type="button" onClick={() => go("register")}
-              className="hvr-primary min-h-12 bg-[var(--accent)] px-8 py-3.5 text-base font-medium text-[var(--on-accent)]">
-              开始学习
-            </button>
-            <button type="button" onClick={() => go("login")}
-              className="hvr-link min-h-11 text-base text-[var(--accent)] underline underline-offset-4">
-              已有账号，登录
-            </button>
+      <main className="view-in mx-auto w-full max-w-6xl px-6 pb-safe">
+        <section className="grid items-center gap-12 pt-12 md:pt-16 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16 lg:pt-20">
+          <div>
+            <p className="zh-serif text-lg text-[var(--dim)]"><span className="jp-serif">つみき</span> · 像搭积木一样学日语</p>
+            <h1 className="zh-serif mt-3 text-[40px] font-semibold leading-tight md:text-[56px]">
+              一课一块，<br />把日语搭起来。
+            </h1>
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-[var(--dim)]">
+              从五十音到 N5 的互动课程：听说读写全覆盖、音调标注、间隔复习、段位成就。
+              没有能量限制，没有广告，只有学习、答题、升级的正反馈。
+            </p>
+            <div className="mt-9 flex flex-wrap items-center gap-6">
+              <button type="button" onClick={() => go("register")}
+                className="btn-block hvr-primary min-h-12 rounded-[4px] bg-[var(--accent)] px-8 py-3.5 text-base font-semibold text-[var(--on-accent)]">
+                开始学习
+              </button>
+              <button type="button" onClick={() => go("login")}
+                className="hvr-link min-h-11 text-base text-[var(--accent)] underline underline-offset-4">
+                已有账号，登录
+              </button>
+            </div>
+            <dl className="mt-12 flex gap-7 md:gap-12" aria-label="课程规模">
+              {[
+                ["66", "课 · 11 单元", "var(--block-blue)"],
+                ["969", "道互动练习", "var(--block-yellow)"],
+                ["674", "词 · N5 全覆盖", "var(--block-green)"],
+              ].map(([num, label, color]) => (
+                <div key={num}>
+                  <dd className="zh-serif text-[40px] font-semibold leading-none tabular-nums md:text-[48px]">{num}</dd>
+                  <span aria-hidden className="mt-2.5 block h-1 w-10" style={{ background: color }} />
+                  <dt className="mt-2 whitespace-nowrap text-[13px] text-[var(--dim)]">{label}</dt>
+                </div>
+              ))}
+            </dl>
           </div>
-          <p className="jp-serif mt-16 text-2xl leading-relaxed text-[var(--dim)] md:text-3xl" aria-hidden="true">
-            う く す <span className="text-[var(--vermilion)]">つ</span> ぬ ふ む ゆ る
-          </p>
+
+          {/* Visual subject: a real answer preview beside the u-column
+              kana blocks. Blocks are buttons — tapping one switches
+              the demo. Phone: blocks fold to a wrapped row on top. */}
+          <div className="flex flex-col-reverse gap-5 lg:flex-row lg:items-stretch lg:justify-end lg:gap-6">
+            <div className="block-hard w-full max-w-md rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-6 lg:self-center">
+              <p className="text-sm font-semibold text-[var(--yamabuki-text)]">{d.tag}</p>
+              <p className="jp-serif mt-2 text-[40px] font-semibold leading-tight">{d.glyph}</p>
+              {d.pitch && (
+                <span className="mt-2 flex max-w-[180px] gap-1" aria-hidden>
+                  {d.pitch.map((hi, i) => (
+                    <span key={i} className={`h-1 flex-1 ${hi ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`} style={{ transform: hi ? "translateY(-4px)" : undefined }} />
+                  ))}
+                </span>
+              )}
+              <ul className="mt-5 space-y-2.5">
+                {d.options.map((o) => (
+                  <li key={o.text}
+                    className={`flex min-h-11 items-center gap-2 rounded-[4px] border px-4 py-2.5 text-base ${
+                      o.state === "ok"
+                        ? "border-[var(--good-graphic)] bg-[var(--good-soft)] font-semibold text-[var(--good)]"
+                        : o.state === "bad"
+                          ? "border-[var(--bad-graphic)] bg-[var(--bad-soft)] text-[var(--bad)]"
+                          : "border-[var(--border)]"
+                    }`}>
+                    <span aria-hidden className="w-4 shrink-0 font-bold">{o.state === "ok" ? "✓" : o.state === "bad" ? "✕" : ""}</span>
+                    {o.text}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 text-sm leading-relaxed text-[var(--dim)]">{d.note}</p>
+              <div className="mt-5 flex gap-5 border-t border-[var(--border)] pt-3" role="tablist" aria-label="演示切换">
+                {DEMOS.map((t, i) => (
+                  <button key={t.tab} type="button" role="tab" aria-selected={demo === i}
+                    onClick={() => setDemo(i)}
+                    className={`hvr-link min-h-11 text-sm ${demo === i ? "font-semibold text-[var(--accent)] underline decoration-2 underline-offset-8" : "text-[var(--dim)]"}`}>
+                    {t.tab}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 lg:flex-col lg:flex-nowrap lg:justify-center" role="group" aria-label="假名积木，点一个切换演示">
+              {KANA_COLUMN.map((k, i) => {
+                const active = i === activeKana;
+                return (
+                  <button key={k} type="button" onClick={() => pickKana(i)}
+                    aria-label={`假名 ${k}，查看${DEMOS[i % DEMOS.length]?.tab}演示`}
+                    aria-pressed={active}
+                    className={`jp-serif flex h-11 w-11 items-center justify-center rounded-[4px] text-xl font-semibold transition-transform motion-reduce:transition-none lg:h-12 lg:w-12 lg:text-2xl ${
+                      active
+                        ? `${k === "つ" ? "bg-[var(--seal)] text-white" : BLOCK_FILLS[i % 3]} block-hard-sm`
+                        : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+                    } ${i % 3 === 1 ? "lg:translate-x-2" : ""}`}>
+                    {k}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </section>
-        <section className="mt-20 border-t border-[var(--border)] pt-10 md:mt-28">
+        <section className="mt-20 border-t border-[var(--border)] pt-10 md:mt-24">
           <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
-            {FEATURES.map(([title, body]) => (
+            {FEATURES.map(([title, body], i) => (
               <div key={title}>
-                <h2 className="zh-serif text-xl font-semibold">{title}</h2>
+                <h2 className="zh-serif flex items-center gap-2.5 text-xl font-semibold">
+                  <span aria-hidden className={`h-3 w-3 shrink-0 rounded-[2px] ${BLOCK_FILLS[i % 3]?.split(" ")[0]}`} />
+                  {title}
+                </h2>
                 <p className="mt-2 leading-relaxed text-[var(--dim)]">{body}</p>
               </div>
             ))}
           </div>
         </section>
         <section className="mt-20 border-t border-[var(--border)] py-10">
-          <p className="zh-serif text-2xl font-semibold">66 课 · 969 题 · 五十音到 N5 全程</p>
+          <p className="zh-serif text-2xl font-semibold">从五十音，一块一块往上搭</p>
           <p className="mt-2 max-w-2xl leading-relaxed text-[var(--dim)]">
             假名、判断句、形容词、动词活用、比较、授受与自他——按 OpenJLPT N5 词表，674 词全覆盖，按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。
           </p>
           <button type="button" onClick={() => go("register")}
-            className="hvr-primary mt-8 min-h-12 bg-[var(--accent)] px-8 py-3.5 text-base font-medium text-[var(--on-accent)]">
+            className="btn-block hvr-primary mt-8 min-h-12 rounded-[4px] bg-[var(--accent)] px-8 py-3.5 text-base font-semibold text-[var(--on-accent)]">
             免费注册，开始第一课
           </button>
         </section>
@@ -288,7 +422,7 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
   const inputClass =
     "mt-1.5 min-h-11 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
   const primaryClass =
-    "hvr-primary mt-5 min-h-11 w-full bg-[var(--accent)] px-6 py-3 text-base font-medium text-[var(--on-accent)] disabled:opacity-50";
+    "btn-block hvr-primary mt-5 min-h-11 w-full rounded-[4px] bg-[var(--accent)] px-6 py-3 text-base font-medium text-[var(--on-accent)] disabled:opacity-50";
 
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">

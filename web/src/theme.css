@@ -36,95 +36,108 @@ body {
   --text-5xl--line-height: 52px;
 }
 
-/* Design plan (frontend-design skill, 2027-01-01 de-carding pass):
-   Colors — 冷纸白 #f4f6f8 (ground), 墨蓝 #1d4e7e (working color),
-   朱红 #b23a26 (scarce: current lesson, stamps, pitch drop, wrong
-   answers), 松叶青绿 #1e6b57 (correct answers only — green vs
-   vermilion reads at a glance, where two reds did not), 墨字
-   #182635 (text), 灰蓝 #54657a (secondary text),
-   细线 #d9e1ea (hairlines). Dark mode is ink-toned, not inverted.
-   Type — Mincho serif (.jp-serif) carries display: lesson titles, big
-   glyphs, numerals; system sans carries UI text. No web fonts.
-   Layout — "learning path + editorial": home opens with one focal
-   point (next lesson in Mincho + solid ink-blue continue button),
-   then a compact status band (level/XP/streak/daily ring as one
-   line of type), then small text-link entries; whitespace and type
-   size group the top, never hairline separators. Below that, a
-   winding path of circular nodes. Lesson pages read like magazine
-   spreads; sessions are one question with frameless option rows.
-   Hierarchy comes from type size and whitespace （間） — no cards, no
-   uniform radius, no grey shadows, no gradients. Circles appear only
-   where they mean something: path nodes, stamps, badge seals, the
-   daily-goal ring. Top nav rows stay compact (small type, tight
-   padding) so each page's title sits right under them. */
+/* Design plan (2027-01-02 visual redesign, user-approved fusion of
+   direction 1 「晴れ日和」 + direction 3 「積み木箱」, dark mode from
+   direction 2 「夜祭」; refined with Claude Opus):
+   Light — 白練 #f7f4ec ground, 群青 #2b5db8 working color, 朱
+   #e4502a ONLY as seal/focal fill (--seal; --vermilion is its
+   text-safe deepening #b8381a, 5.3:1), 山吹 #f2b33d progress
+   highlight (graphic only; --yamabuki-text #855a10 for words),
+   若竹 correct (--good-text register #2e6b49, graphic #4e9e6a),
+   紅 wrong (#b02a3e text / #d6394f graphic — rose-red, hue-split
+   from seal vermilion, always paired with ✕ + words), 墨 #1d2433.
+   Dark — 紺青 #0e1e2f ground, 藍墨 #17293c layer, 山吹 #f2b441
+   lantern primary (--accent flips to it, dark glyphs on it),
+   朱 #ef5a32 seal, 青緑 #45c08a correct, 紅蓮 #ff5d73 wrong,
+   白練 #f1eee6 text. Every text token is >= 4.5:1 on its ground
+   (measured); bright graphic tokens never carry small text.
+   Block language （積み木）: hard-edged color blocks with a light
+   soft shadow (small offset, low opacity; no gloss, radius <= 6px) appear
+   ONLY as: hero kana blocks, course-path nodes, result number
+   bases, achievement seals, primary-button base edge, feedback
+   edge bar. Never on containers/cards, inputs, OAuth, nav, prose.
+   Per screen at most 2-3 block colors; warm colors <= ~10% area;
+   block color cycle is 群青 -> 山吹 -> 若竹, 朱 never cycles
+   (seal/focal only), 紅 only for wrong answers. Adult editorial
+   type and whitespace carry the rest — no toy register.
+   Type — zh-serif (Chinese serif) for Chinese display, jp-serif
+   (Mincho) for Japanese; never mixed per-glyph. System fonts only.
+   Theme — data-theme="light|dark" on <html>, resolved before first
+   paint by /theme-init.js from localStorage pref (system|light|
+   dark, default system); src/theme.ts owns switching. */
 :root {
-  color-scheme: light dark;
-  --bg: #f4f6f8;
-  --surface: #fcfdfe;
-  --text: #182635;
-  --dim: #54657a;
-  --border: #d9e1ea;
-  --accent: #1d4e7e;
-  --accent-soft: #e2ecf6;
+  color-scheme: light;
+  --bg: #f7f4ec;
+  --surface: #fffdf8;
+  --text: #1d2433;
+  --dim: #5a6577;
+  --border: #ded7c5;
+  --accent: #2b5db8;
+  --accent-soft: #e4eaf6;
   --on-accent: #ffffff;
-  --vermilion: #b23a26;
-  --vermilion-soft: #f9e8e3;
+  --seal: #e4502a;
+  --vermilion: #b8381a;
+  --vermilion-soft: #fbe6de;
   --on-vermilion: #ffffff;
-  /* Answer verdicts: correct = deep pine-teal （松叶色/青竹色 register,
-     same muted saturation as ink-blue and vermilion), wrong = vermilion.
-     --good on --bg is 5.9:1, on --good-soft 5.3:1; --bad on --bad-soft
-     is 5.8:1. Vermilion elsewhere (current lesson, stamps, pitch drop)
-     is celebration/attention, never a verdict. */
-  --good: #1e6b57;
-  --good-soft: #ddeee7;
-  --bad: #a62b1a;
-  --bad-soft: #f8e4de;
-  /* Course-map badges: blue = learned/current, gray = not yet,
-     hollow blue outline = skipped. Colors chosen for >= 4.5:1
-     contrast of the badge number/icon in both modes. */
-  --badge-blue: #1d4e7e;
+  --yamabuki: #f2b33d;
+  --yamabuki-text: #855a10;
+  --on-yamabuki: #1d2433;
+  /* Verdicts: text tokens measured >= 4.5:1 on --bg and softs;
+     *-graphic is the brighter block/edge color, never small text. */
+  --good: #2e6b49;
+  --good-graphic: #4e9e6a;
+  --good-soft: #e3f0e7;
+  --bad: #b02a3e;
+  --bad-graphic: #d6394f;
+  --bad-soft: #f9e1e5;
+  /* Kana/path blocks: graphic fills; glyphs use the on-* pair. */
+  --block-blue: #2b5db8;
+  --on-block-blue: #ffffff;
+  --block-yellow: #f2b33d;
+  --on-block-yellow: #1d2433;
+  --block-green: #4e9e6a;
+  --on-block-green: #10231a;
+  --block-seal: #e4502a;
+  --on-block-seal: #ffffff;
+  --block-edge: #1d2433;
+  /* Course-map nodes: 群青 block = done/current, hollow dashed =
+     skipped, pale block = not yet. Number/icon >= 4.5:1. */
+  --badge-blue: #2b5db8;
   --badge-on-blue: #ffffff;
-  --badge-skipped: #1d4e7e;
-  --badge-future-bg: #e1e8f0;
-  --badge-future-text: #46586c;
-  /* Achievement rank seals （青铜..英杰）, Overwatch-style ladder in the
-     house register: bronze brown, silver gray, gold, platinum bright
-     silver-white, emerald green, diamond bright azure, master deep
-     ink-blue, grandmaster vermilion, hero violet (the old ink-and-gold
-     hero read as gold, and pale diamond read as platinum). Adjacent
-     tiers differ in hue and/or lightness — the closest pair is
-     diamond/master, split by saturation and depth (bright azure vs
-     muted navy). Glyph contrast on every seal is >= 4.5:1.
-     --rank-ink-N is the same tier as text / pips / progress bar on
-     --bg, deepened where the seal itself is bright （黄金/白金/钻石）
-     so small marks stay legible; every ink is >= 4.5:1 on --bg. */
+  --badge-skipped: #2b5db8;
+  --badge-future-bg: #e9e3d3;
+  --badge-future-text: #4c5769;
+  /* Achievement rank seals, retuned to the house palette: bronze,
+     silver, 山吹 gold, platinum, 若竹 emerald, 群青-bright diamond,
+     群青-deep master, 朱 grandmaster, 墨底金字 hero (no violet).
+     Glyph >= 4.5:1 on every seal; --rank-ink-N >= 4.5:1 on --bg. */
   --rank-1: #8a5a34;
   --on-rank-1: #fff7ee;
   --rank-ink-1: #7c4f2a;
   --rank-2: #64707e;
   --on-rank-2: #ffffff;
   --rank-ink-2: #4e5a68;
-  --rank-3: #d9a91f;
+  --rank-3: #f2b33d;
   --on-rank-3: #33270a;
-  --rank-ink-3: #8a6408;
+  --rank-ink-3: #855a10;
   --rank-4: #e8edf2;
   --on-rank-4: #22303f;
   --rank-ink-4: #5c6f84;
-  --rank-5: #1e6b57;
+  --rank-5: #2e6b49;
   --on-rank-5: #ffffff;
-  --rank-ink-5: #1a5f4c;
-  --rank-6: #2491e0;
-  --on-rank-6: #04263f;
-  --rank-ink-6: #1470b5;
-  --rank-7: #1d4e7e;
+  --rank-ink-5: #2e6b49;
+  --rank-6: #1f6fb8;
+  --on-rank-6: #ffffff;
+  --rank-ink-6: #1d63a8;
+  --rank-7: #1e4585;
   --on-rank-7: #ffffff;
-  --rank-ink-7: #1a4670;
-  --rank-8: #b23a26;
+  --rank-ink-7: #1e4585;
+  --rank-8: #b8381a;
   --on-rank-8: #ffffff;
-  --rank-ink-8: #a6341f;
-  --rank-9: #6d34b8;
-  --on-rank-9: #f6efff;
-  --rank-ink-9: #6330a8;
+  --rank-ink-8: #b8381a;
+  --rank-9: #1d2433;
+  --on-rank-9: #f2b33d;
+  --rank-ink-9: #855a10;
   --radius: 2px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface);
@@ -133,64 +146,100 @@ body {
   --space-accent: var(--accent);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1521;
-    --surface: #141f30;
-    --text: #e6edf5;
-    --dim: #9db0c4;
-    --border: #26374d;
-    --accent: #8fc1ee;
-    --accent-soft: #1b3350;
-    --on-accent: #0d1b2c;
-    --vermilion: #e8765c;
-    --vermilion-soft: #3c211a;
-    --on-vermilion: #2a120c;
-    /* Verdicts in dark: lifted pine-teal vs lifted vermilion.
-       --good on --bg 8.9:1, on --good-soft 6.7:1; --bad on
-       --bad-soft 6.0:1 — hue and lightness both separate them. */
-    --good: #5fc7ab;
-    --good-soft: #15332b;
-    --bad: #f08a68;
-    --bad-soft: #3b211a;
-    --badge-blue: #2f6db3;
-    --badge-on-blue: #ffffff;
-    --badge-skipped: #8fc1ee;
-    --badge-future-bg: #223146;
-    --badge-future-text: #c7d3e2;
-    /* Rank seals in dark: lifted one step, same ladder — platinum
-       near-white vs diamond saturated ice-blue vs master muted steel
-       navy, hero violet lifted so it glows against the ink ground.
-       Inks lift further for text/pips/bars on the dark --bg
-       (all >= 6:1); master ink stays grayer and deeper than diamond
-       ink so the two blues never merge. */
-    --rank-1: #946338;
-    --on-rank-1: #fff7ee;
-    --rank-ink-1: #c99058;
-    --rank-2: #8b98a8;
-    --on-rank-2: #141c26;
-    --rank-ink-2: #a9b7c6;
-    --rank-3: #e0b83a;
-    --on-rank-3: #2e2302;
-    --rank-ink-3: #eac65e;
-    --rank-4: #eef2f7;
-    --on-rank-4: #22303f;
-    --rank-ink-4: #e2eaf2;
-    --rank-5: #237a5f;
-    --on-rank-5: #ffffff;
-    --rank-ink-5: #45b28e;
-    --rank-6: #35aef2;
-    --on-rank-6: #04263f;
-    --rank-ink-6: #4fc3f7;
-    --rank-7: #2a63a8;
-    --on-rank-7: #ffffff;
-    --rank-ink-7: #7498bd;
-    --rank-8: #d95f43;
-    --on-rank-8: #2a120c;
-    --rank-ink-8: #f08a68;
-    --rank-9: #8b52d9;
-    --on-rank-9: #ffffff;
-    --rank-ink-9: #bb92f2;
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1e2f;
+  --surface: #17293c;
+  --text: #f1eee6;
+  --dim: #9fb0c0;
+  --border: #33475e;
+  --accent: #f2b441;
+  --accent-soft: #263b52;
+  --on-accent: #17293c;
+  --seal: #ef5a32;
+  --vermilion: #f4724f;
+  --vermilion-soft: #3d2420;
+  --on-vermilion: #2a120c;
+  --yamabuki: #f2b441;
+  --yamabuki-text: #f2b441;
+  --on-yamabuki: #17293c;
+  --good: #45c08a;
+  --good-graphic: #45c08a;
+  --good-soft: #1c3a31;
+  --bad: #ff5d73;
+  --bad-graphic: #ff5d73;
+  --bad-soft: #3d2129;
+  --block-blue: #3a6cc4;
+  --on-block-blue: #ffffff;
+  --block-yellow: #f2b441;
+  --on-block-yellow: #17293c;
+  --block-green: #45c08a;
+  --on-block-green: #0e2a1e;
+  --block-seal: #ef5a32;
+  --on-block-seal: #2a120c;
+  --block-edge: #08131f;
+  --badge-blue: #3a6cc4;
+  --badge-on-blue: #ffffff;
+  --badge-skipped: #8fb4e8;
+  --badge-future-bg: #223146;
+  --badge-future-text: #c7d3e2;
+  --rank-1: #946338;
+  --on-rank-1: #fff7ee;
+  --rank-ink-1: #c99058;
+  --rank-2: #8b98a8;
+  --on-rank-2: #141c26;
+  --rank-ink-2: #a9b7c6;
+  --rank-3: #f2b441;
+  --on-rank-3: #2e2302;
+  --rank-ink-3: #f2b441;
+  --rank-4: #eef2f7;
+  --on-rank-4: #22303f;
+  --rank-ink-4: #e2eaf2;
+  --rank-5: #237a5f;
+  --on-rank-5: #ffffff;
+  --rank-ink-5: #45c08a;
+  --rank-6: #35aef2;
+  --on-rank-6: #04263f;
+  --rank-ink-6: #4fc3f7;
+  --rank-7: #2a63a8;
+  --on-rank-7: #ffffff;
+  --rank-ink-7: #8fb4e8;
+  --rank-8: #ef5a32;
+  --on-rank-8: #2a120c;
+  --rank-ink-8: #f4724f;
+  --rank-9: #f2b441;
+  --on-rank-9: #1d2433;
+  --rank-ink-9: #f2b441;
+}
+
+/* Block lift: a light, soft shadow only — small offset, low
+   opacity (user feedback 2027-01-02: hard offset thickness read
+   too heavy). Dark mode is more restrained still. */
+:root {
+  --block-shadow: 0 2px 8px rgb(29 36 51 / 0.1);
+  --block-shadow-sm: 0 1px 4px rgb(29 36 51 / 0.1);
+}
+:root[data-theme="dark"] {
+  --block-shadow: 0 2px 8px rgb(0 0 0 / 0.28);
+  --block-shadow-sm: 0 1px 4px rgb(0 0 0 / 0.28);
+}
+.block-hard {
+  box-shadow: var(--block-shadow);
+}
+.block-hard-sm {
+  box-shadow: var(--block-shadow-sm);
+}
+.btn-block {
+  box-shadow: var(--block-shadow-sm);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+.btn-block:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-block {
+    transition: none;
   }
 }
 

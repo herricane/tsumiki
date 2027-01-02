@@ -55,6 +55,7 @@ import {
   rankName,
   rankStateFor,
 } from "./game";
+import { setThemePref, themePref, type ThemePref } from "./theme";
 import { playLevelUp, playPerfect, playUnlock, playCorrect } from "./sfx";
 import {
   KP_CATALOG,
@@ -590,7 +591,7 @@ export function App() {
           <button
             type="button"
             onClick={() => state.refetch()}
-            className="hvr-primary mt-4 min-h-11 bg-[var(--accent)] px-6 py-2.5 text-[var(--on-accent)]"
+            className="btn-block hvr-primary rounded-[4px] mt-4 min-h-11 bg-[var(--accent)] px-6 py-2.5 text-[var(--on-accent)]"
           >
             重新加载
           </button>
@@ -1236,7 +1237,7 @@ function Home({
             <button
               type="button"
               onClick={() => onOpenLesson(currentLesson.id)}
-              className="hvr-primary mt-6 min-h-14 w-full bg-[var(--accent)] px-6 py-4 text-[17px] font-semibold text-[var(--on-accent)] lg:mt-8 lg:w-auto lg:min-w-[300px] lg:px-10 lg:text-lg"
+              className="btn-block hvr-primary rounded-[4px] mt-6 min-h-14 w-full bg-[var(--accent)] px-6 py-4 text-[17px] font-semibold text-[var(--on-accent)] lg:mt-8 lg:w-auto lg:min-w-[300px] lg:px-10 lg:text-lg"
             >
               {completedCount === 0 ? "开始学习" : "继续学习"}
             </button>
@@ -1260,7 +1261,7 @@ function Home({
               type="button"
               disabled={data.mistakeCount > 0 && reviewPending}
               onClick={data.mistakeCount > 0 ? onReview : onOpenAchievements}
-              className="hvr-primary mt-6 min-h-14 w-full bg-[var(--accent)] px-6 py-4 text-[17px] font-semibold text-[var(--on-accent)] disabled:opacity-50 lg:mt-8 lg:w-auto lg:min-w-[300px] lg:px-10 lg:text-lg"
+              className="btn-block hvr-primary rounded-[4px] mt-6 min-h-14 w-full bg-[var(--accent)] px-6 py-4 text-[17px] font-semibold text-[var(--on-accent)] disabled:opacity-50 lg:mt-8 lg:w-auto lg:min-w-[300px] lg:px-10 lg:text-lg"
             >
               {data.mistakeCount > 0 ? "复习错题" : "查看成就墙"}
             </button>
@@ -1315,7 +1316,7 @@ function Home({
           aria-label="等级进度"
         >
           <div
-            className="h-full bg-[var(--accent)] transition-all duration-500"
+            className="h-full bg-[var(--yamabuki)] transition-all duration-500"
             style={{ width: `${Math.max(2, levelProgress * 100)}%` }}
           />
         </div>
@@ -1405,7 +1406,7 @@ function Home({
         >
           <span
             aria-hidden
-            className="jp-serif flex h-5 w-5 items-center justify-center rounded-full bg-[var(--vermilion)] text-[11px] text-[var(--on-vermilion)]"
+            className="jp-serif flex h-5 w-5 items-center justify-center rounded-full bg-[var(--seal)] text-[11px] text-white"
           >
             賞
           </span>
@@ -1419,37 +1420,27 @@ function Home({
       </div>
       </div>
 
-      {/* Legend for the lesson-number badges */}
+      {/* Legend for the path blocks: four states, shape + color +
+          words (never color alone). */}
       <p
-        aria-label="图例：蓝色序号是已学完或当前要学的课，灰色序号是还没学的课，空心蓝圈是已跳过的课"
-        className="mb-6 mt-12 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-[var(--dim)] lg:mt-16 lg:text-sm"
+        aria-label="图例：群青方块带对勾是已完成，群青方块带山吹边框是当前课，浅色方块是未学，虚线空心方块是已跳过"
+        className="mb-6 mt-12 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[var(--dim)] lg:mt-16 lg:text-sm"
       >
-        <span className="flex items-center gap-1">
-          <span
-            aria-hidden
-            className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[var(--badge-blue)] text-[10px] font-bold text-[var(--badge-on-blue)]"
-          >
-            1
-          </span>
-          蓝色=已学/当前
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] bg-[var(--badge-blue)] text-[10px] font-bold text-[var(--badge-on-blue)]">✓</span>
+          已完成
         </span>
-        <span className="flex items-center gap-1">
-          <span
-            aria-hidden
-            className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[var(--badge-future-bg)] text-[10px] font-bold text-[var(--badge-future-text)]"
-          >
-            2
-          </span>
-          灰色=未学
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] bg-[var(--badge-blue)] text-[10px] font-bold text-[var(--badge-on-blue)]" style={{ boxShadow: "0 0 0 2px var(--bg), 0 0 0 4px var(--yamabuki)" }}>2</span>
+          当前课
         </span>
-        <span className="flex items-center gap-1">
-          <span
-            aria-hidden
-            className="flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 border-[var(--badge-skipped)] bg-transparent text-[10px] font-bold text-[var(--badge-skipped)]"
-          >
-            3
-          </span>
-          空心=已跳过
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] bg-[var(--badge-future-bg)] text-[10px] font-bold text-[var(--badge-future-text)]">3</span>
+          未学
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] border-2 border-dashed border-[var(--badge-skipped)] bg-transparent text-[10px] font-bold text-[var(--badge-skipped)]">4</span>
+          已跳过
         </span>
       </p>
 
@@ -1545,7 +1536,7 @@ function Home({
                   {unitDone && (
                     <span
                       aria-hidden
-                      className="jp-serif flex h-7 w-7 shrink-0 -rotate-6 items-center justify-center rounded-full bg-[var(--vermilion)] text-[13px] font-semibold text-[var(--on-vermilion)]"
+                      className="jp-serif flex h-7 w-7 shrink-0 -rotate-6 items-center justify-center rounded-full bg-[var(--seal)] text-[13px] font-semibold text-white"
                     >
                       完
                     </span>
@@ -1651,7 +1642,7 @@ function Home({
                 >
                   <span
                     aria-hidden
-                    className={`node-circle absolute top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-semibold ${
+                    className={`node-circle absolute top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[6px] font-semibold ${
                       isCurrent
                         ? "h-16 w-16 text-xl lg:h-[72px] lg:w-[72px] lg:text-2xl"
                         : "h-14 w-14 text-lg lg:h-16 lg:w-16 lg:text-xl"
@@ -1659,14 +1650,16 @@ function Home({
                       status?.status === "completed" || isCurrent
                         ? "bg-[var(--badge-blue)] text-[var(--badge-on-blue)]"
                         : status?.status === "skipped"
-                          ? "border-2 border-[var(--badge-skipped)] bg-[var(--bg)] text-[var(--badge-skipped)]"
+                          ? "border-2 border-dashed border-[var(--badge-skipped)] bg-[var(--bg)] text-[var(--badge-skipped)]"
                           : "bg-[var(--badge-future-bg)] text-[var(--badge-future-text)]"
                     }`}
                     style={{
                       left: `${center}%`,
                       boxShadow: isCurrent
-                        ? "0 0 0 4px var(--bg), 0 0 0 6px var(--vermilion)"
-                        : undefined,
+                        ? "0 0 0 3px var(--bg), 0 0 0 6px var(--yamabuki), var(--block-shadow)"
+                        : status?.status === "completed"
+                          ? "var(--block-shadow-sm)"
+                          : undefined,
                     }}
                   >
                     {status?.status === "completed" ? (
@@ -1677,7 +1670,7 @@ function Home({
                       index + 1
                     )}
                     {isCurrent && (
-                      <span className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap bg-[var(--vermilion)] px-2 py-0.5 text-xs font-semibold text-[var(--on-vermilion)]">
+                      <span className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[3px] bg-[var(--seal)] px-2 py-0.5 text-xs font-semibold text-white">
                         当前
                       </span>
                     )}
@@ -1781,7 +1774,7 @@ function Home({
                 autoFocus
                 disabled={jumpBusy}
                 onClick={() => void confirmJump()}
-                className="hvr-primary min-h-14 w-full bg-[var(--accent)] py-4 text-base font-medium text-[var(--on-accent)] disabled:opacity-50 lg:flex-1"
+                className="btn-block hvr-primary rounded-[4px] min-h-14 w-full bg-[var(--accent)] py-4 text-base font-medium text-[var(--on-accent)] disabled:opacity-50 lg:flex-1"
               >
                 {jumpBusy ? "正在跳过…" : "确认跳过并开始"}
               </button>
@@ -1905,7 +1898,7 @@ function DailyGoalRing({
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={reached ? "var(--vermilion)" : "var(--accent)"}
+          stroke={reached ? "var(--good-graphic)" : "var(--yamabuki)"}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -1918,7 +1911,7 @@ function DailyGoalRing({
           <svg width={size * 0.43} height={size * 0.43} viewBox="0 0 24 24" fill="none">
             <path
               d="M4 12.5l5 5L20 6.5"
-              stroke="var(--vermilion)"
+              stroke="var(--good)"
               strokeWidth="2.8"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -2171,6 +2164,7 @@ function SettingsView({
   onReset: () => void;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [theme, setTheme] = useState<ThemePref>(() => themePref());
   const [exporting, setExporting] = useState(false);
   const [accountMsg, setAccountMsg] = useState("");
   const [showDelete, setShowDelete] = useState(false);
@@ -2301,7 +2295,7 @@ function SettingsView({
         设置
       </h1>
       <p className="mt-2 text-sm text-[var(--dim)]">
-        设置保存在服务端，手机和电脑打开都是同一份。
+        学习设置保存在服务端，手机和电脑打开都是同一份；外观主题记在这台设备上。
       </p>
 
       <div className="mt-8 max-w-2xl border-t border-[var(--border)]">
@@ -2422,6 +2416,42 @@ function SettingsView({
                       {option.desc}
                     </span>
                   </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Appearance: system / light / dark, stored on this device */}
+        <section aria-label="外观" className="border-b border-[var(--border)] py-6">
+          <h2 className="text-lg font-semibold">外观</h2>
+          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+            浅色是晴天的白纸，深色是夜里的提灯。跟随系统时随设备自动切换。
+          </p>
+          <div role="radiogroup" aria-label="外观主题" className="mt-4 flex flex-wrap gap-2.5">
+            {([
+              ["system", "跟随系统"],
+              ["light", "浅色"],
+              ["dark", "深色"],
+            ] as Array<[ThemePref, string]>).map(([value, label]) => {
+              const selected = theme === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    setTheme(value);
+                    setThemePref(value);
+                  }}
+                  className={`min-h-11 rounded-[4px] border px-5 py-2.5 text-base ${
+                    selected
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent)]"
+                      : "border-[var(--border)] text-[var(--dim)]"
+                  }`}
+                >
+                  {label}
                 </button>
               );
             })}
@@ -3323,7 +3353,7 @@ function LessonIntro({
       <main className="px-4 py-16 text-center text-[var(--dim)]">
         找不到这一课。
         <div className="mt-4">
-          <button type="button" onClick={onBack} className="hvr-primary min-h-11 bg-[var(--accent)] px-6 py-2.5 text-[var(--on-accent)]">
+          <button type="button" onClick={onBack} className="btn-block hvr-primary rounded-[4px] min-h-11 bg-[var(--accent)] px-6 py-2.5 text-[var(--on-accent)]">
             回首页
           </button>
         </div>
@@ -3637,7 +3667,7 @@ function LessonIntro({
         <button
           type="button"
           onClick={onStart}
-          className="hvr-primary min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)] lg:w-[440px]"
+          className="btn-block hvr-primary rounded-[4px] min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)] lg:w-[440px]"
         >
           开始练习（{lessonQuestionCount(lesson) + reviewCount} 题
           {reviewCount > 0 && `，含复习 ${reviewCount} 题`}）
@@ -3692,7 +3722,7 @@ function WritingPractice({
       <main className="px-4 py-16 text-center text-[var(--dim)]">
         这一课没有写字清单。
         <div className="mt-4">
-          <button type="button" onClick={onBack} className="hvr-primary min-h-11 bg-[var(--accent)] px-6 py-2.5 text-[var(--on-accent)]">
+          <button type="button" onClick={onBack} className="btn-block hvr-primary rounded-[4px] min-h-11 bg-[var(--accent)] px-6 py-2.5 text-[var(--on-accent)]">
             返回课程
           </button>
         </div>
@@ -3811,7 +3841,7 @@ function WritingPractice({
             recordedRef.current = false;
             onNavigate(index + 1);
           }}
-          className="hvr-primary min-h-12 bg-[var(--accent)] px-8 py-3.5 text-base font-medium text-[var(--on-accent)] disabled:opacity-40"
+          className="btn-block hvr-primary rounded-[4px] min-h-12 bg-[var(--accent)] px-8 py-3.5 text-base font-medium text-[var(--on-accent)] disabled:opacity-40"
         >
           下一个字
         </button>
@@ -3961,10 +3991,10 @@ function ResultView({
       <section className="pt-8 text-center lg:pt-12" aria-label="本课结果">
         {perfect ? (
           <div
-            className="stamp-in jp-serif mx-auto flex h-[124px] w-[124px] items-center justify-center rounded-full bg-[var(--vermilion)] text-[42px] font-bold tracking-[0.18em] text-[var(--on-vermilion)] lg:h-[152px] lg:w-[152px] lg:text-[52px]"
+            className="stamp-in jp-serif mx-auto flex h-[124px] w-[124px] items-center justify-center rounded-full bg-[var(--seal)] text-[42px] font-bold tracking-[0.18em] text-white lg:h-[152px] lg:w-[152px] lg:text-[52px]"
             style={{
               boxShadow:
-                "inset 0 0 0 3px var(--vermilion), inset 0 0 0 7px color-mix(in srgb, var(--on-vermilion) 65%, transparent)",
+                "inset 0 0 0 3px var(--seal), inset 0 0 0 7px color-mix(in srgb, white 65%, transparent)",
             }}
             role="img"
             aria-label="全对印章"
@@ -3973,10 +4003,10 @@ function ResultView({
           </div>
         ) : (
           <div
-            className="stamp-in mx-auto flex h-[88px] w-[88px] items-center justify-center rounded-full bg-[var(--vermilion)] text-[var(--on-vermilion)] lg:h-[112px] lg:w-[112px]"
+            className="stamp-in mx-auto flex h-[88px] w-[88px] items-center justify-center rounded-full bg-[var(--seal)] text-white lg:h-[112px] lg:w-[112px]"
             style={{
               boxShadow:
-                "inset 0 0 0 3px var(--vermilion), inset 0 0 0 6px color-mix(in srgb, var(--on-vermilion) 65%, transparent)",
+                "inset 0 0 0 3px var(--seal), inset 0 0 0 6px color-mix(in srgb, white 65%, transparent)",
             }}
             role="img"
             aria-label="完成印章"
@@ -4011,13 +4041,13 @@ function ResultView({
               {score}
               <span className="text-xl text-[var(--dim)]">/{result.total}</span>
             </p>
-            <p className="mt-2 text-sm text-[var(--dim)]">答对</p>
+            <span aria-hidden className="mx-auto mt-2.5 block h-1 w-10 bg-[var(--block-green)]" /><p className="mt-2 text-sm text-[var(--dim)]">答对</p>
           </div>
           <div className="border-x border-[var(--border)] px-2">
             <p className="zh-serif text-[34px] font-semibold leading-none text-[var(--accent)] lg:text-[44px]">
               +{saved.xpEarned}
             </p>
-            <p className="mt-2 text-sm text-[var(--dim)]">经验值</p>
+            <span aria-hidden className="mx-auto mt-2.5 block h-1 w-10 bg-[var(--block-yellow)]" /><p className="mt-2 text-sm text-[var(--dim)]">经验值</p>
           </div>
           <div className="px-2">
             <p className="zh-serif flex items-center justify-center gap-1.5 text-[34px] font-semibold leading-none lg:text-[44px]">
@@ -4025,7 +4055,7 @@ function ResultView({
               {saved.streak}
               <span className="text-xl font-normal text-[var(--dim)]">天</span>
             </p>
-            <p className="mt-2 text-sm text-[var(--dim)]">连续学习</p>
+            <span aria-hidden className="mx-auto mt-2.5 block h-1 w-10 bg-[var(--block-blue)]" /><p className="mt-2 text-sm text-[var(--dim)]">连续学习</p>
           </div>
         </div>
 
@@ -4168,7 +4198,7 @@ function ResultView({
           <button
             type="button"
             onClick={() => onUnitTest(lessonUnit.id)}
-            className="hvr-primary mb-3 min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)]"
+            className="btn-block hvr-primary rounded-[4px] mb-3 min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)]"
           >
             单元小测：抽查{lessonUnit.title}
           </button>
@@ -4180,7 +4210,7 @@ function ResultView({
             className={
               isLastOfUnit && onUnitTest
                 ? "hvr-link min-h-11 w-full py-3 text-base font-medium text-[var(--accent)] underline underline-offset-4"
-                : "hvr-primary min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)]"
+                : "btn-block hvr-primary rounded-[4px] min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)]"
             }
           >
             下一课
@@ -4192,7 +4222,7 @@ function ResultView({
           className={
             hasNext || (isLastOfUnit && onUnitTest)
               ? "hvr-link mt-1 min-h-11 w-full py-3 text-base font-medium text-[var(--accent)] underline underline-offset-4"
-              : "hvr-primary min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)]"
+              : "btn-block hvr-primary rounded-[4px] min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)]"
           }
         >
           回首页

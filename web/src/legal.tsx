@@ -143,8 +143,9 @@ export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <header className="mx-auto flex w-full max-w-3xl items-baseline justify-between px-6 pt-5">
-        <a href="/" className="jp-serif text-lg font-semibold">
-          積み木 <span className="text-[var(--dim)]">Tsumiki</span>
+        <a href="/" className="flex items-center gap-2.5 text-lg font-semibold">
+          <span aria-hidden className="jp-serif block-hard-sm flex h-9 w-9 items-center justify-center rounded-[4px] bg-[var(--seal)] text-lg font-bold text-white">つ</span>
+          <span className="jp-serif">積み木</span> <span className="text-[var(--dim)]">Tsumiki</span>
         </a>
         <a
           href="/"

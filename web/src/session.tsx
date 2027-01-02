@@ -227,7 +227,7 @@ export function Session({
           <button
             type="button"
             onClick={onExit}
-            className="hvr-primary min-h-11 bg-[var(--accent)] px-6 py-2.5 text-[var(--on-accent)]"
+            className="btn-block hvr-primary rounded-[4px] min-h-11 bg-[var(--accent)] px-6 py-2.5 text-[var(--on-accent)]"
           >
             返回
           </button>
@@ -412,7 +412,7 @@ export function Session({
           aria-label="练习进度"
         >
           <div
-            className="h-full bg-[var(--accent)] transition-all duration-300"
+            className="h-full bg-[var(--yamabuki)] transition-all duration-300"
             style={{ width: `${Math.max(3, progress * 100)}%` }}
           />
         </div>
@@ -477,8 +477,8 @@ export function Session({
             ref={feedbackBarRef}
             className={`feedback-bar-in fixed inset-x-0 bottom-0 z-40 border-t-2 pb-safe ${
               feedback.correct
-                ? "border-[var(--good)] bg-[var(--good-soft)]"
-                : "border-[var(--bad)] bg-[var(--bad-soft)]"
+                ? "border-[var(--good-graphic)] bg-[var(--good-soft)]"
+                : "border-[var(--bad-graphic)] bg-[var(--bad-soft)]"
             }`}
             role="status"
           >
@@ -533,7 +533,7 @@ export function Session({
               <button
                 type="button"
                 onClick={next}
-                className="hvr-primary mt-4 min-h-14 w-full shrink-0 bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)] lg:mx-auto lg:block lg:w-[440px]"
+                className="btn-block hvr-primary rounded-[4px] mt-4 min-h-14 w-full shrink-0 bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)] lg:mx-auto lg:block lg:w-[440px]"
               >
                 {index + 1 >= queue.length ? "查看结果" : "继续"}
                 <span className="ml-2 hidden text-sm font-normal opacity-75 lg:inline">
@@ -636,7 +636,7 @@ function CheckButton({
         type="button"
         disabled={disabled}
         onClick={onClick}
-        className="hvr-primary min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)] disabled:opacity-40 lg:mx-auto lg:block lg:w-[440px]"
+        className="btn-block hvr-primary rounded-[4px] min-h-14 w-full bg-[var(--accent)] py-4 text-lg font-medium text-[var(--on-accent)] disabled:opacity-40 lg:mx-auto lg:block lg:w-[440px]"
       >
         {label}
       </button>
@@ -1459,7 +1459,7 @@ function SpeakView({
   };
 
   const primaryButtonClass =
-    "hvr-primary inline-flex min-h-14 min-w-[220px] items-center justify-center gap-2 bg-[var(--accent)] px-8 py-3.5 text-lg font-medium text-[var(--on-accent)] disabled:opacity-60";
+    "btn-block hvr-primary rounded-[4px] inline-flex min-h-14 min-w-[220px] items-center justify-center gap-2 bg-[var(--accent)] px-8 py-3.5 text-lg font-medium text-[var(--on-accent)] disabled:opacity-60";
   const stopButtonClass =
     "inline-flex min-h-14 min-w-[220px] items-center justify-center gap-2 bg-[var(--vermilion)] px-8 py-3.5 text-lg font-medium text-[var(--on-vermilion)]";
 
@@ -1656,7 +1656,7 @@ function SpeakView({
                   type="button"
                   onClick={toggleOwnPlayback}
                   aria-pressed={playingOwn}
-                  className="hvr-primary inline-flex min-h-12 items-center gap-2 bg-[var(--accent)] px-6 py-3 text-base font-medium text-[var(--on-accent)]"
+                  className="btn-block hvr-primary rounded-[4px] inline-flex min-h-12 items-center gap-2 bg-[var(--accent)] px-6 py-3 text-base font-medium text-[var(--on-accent)]"
                 >
                   {playingOwn ? "暂停回放" : "回放我的录音"}
                 </button>
@@ -1792,7 +1792,7 @@ function WritingView({
             <button
               type="button"
               onClick={() => onAnswer(true, exercise.char, "自评通过")}
-              className="hvr-primary min-h-11 bg-[var(--accent)] px-6 py-2.5 text-base font-medium text-[var(--on-accent)]"
+              className="btn-block hvr-primary rounded-[4px] min-h-11 bg-[var(--accent)] px-6 py-2.5 text-base font-medium text-[var(--on-accent)]"
             >
               写得不错
             </button>

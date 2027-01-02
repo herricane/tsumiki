@@ -6,7 +6,7 @@
 // next goal, and a rank never demotes. Names carry no numbers; the
 // tier does the counting. Badges stay hanko-stamp seals (one glyph
 // in a ring); the seal's color is the tier, in muted mineral/metal
-// tones that sit with the ink-blue/vermilion register. Locked
+// tones retuned to the 晴れ日和/夜祭 palette. Locked
 // achievements stay gray with the bronze target spelled out.
 // Unlock/promotion state is server-persisted (server/src/actions.ts
 // holds the same thresholds and judges promotions); this module
@@ -352,7 +352,7 @@ export function FlameIcon({
     >
       <path
         d="M12 2.5c.6 3.2-.7 5-2.2 6.7C8.4 10.8 7 12.4 7 15a5 5 0 0 0 10 0c0-1.8-.8-3.2-1.8-4.6-.5 1-1.2 1.7-2.2 2.1.3-3.4-.2-7-1-10z"
-        fill={lit ? "var(--vermilion)" : "var(--border)"}
+        fill={lit ? "var(--seal)" : "var(--border)"}
       />
       <path
         d="M12 21.5a3.2 3.2 0 0 1-3.2-3.2c0-1.5.9-2.6 1.8-3.7.6-.7 1.1-1.4 1.4-2.3.3.9.8 1.6 1.4 2.3.9 1.1 1.8 2.2 1.8 3.7A3.2 3.2 0 0 1 12 21.5z"

@@ -5,6 +5,9 @@ import { App } from "./App";
 import { AuthGate } from "./auth";
 import { LegalPage } from "./legal";
 import "./theme.css";
+import { initTheme } from "./theme";
+
+initTheme();
 
 const queryClient = new QueryClient();
 
