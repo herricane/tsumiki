@@ -6,7 +6,7 @@
 
 ![Tsumiki 首页（桌面端）](docs/images/home-desktop.svg)
 
-<img src="docs/images/home-mobile.svg" alt="Tsumiki 课程首页（手机端，演示账号）" width="320">
+<img src="docs/images/home-mobile.svg" alt="Tsumiki 登录后课程总览（手机端，演示进度）" width="320">
 
 ## 为什么做这个
 
