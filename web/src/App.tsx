@@ -932,7 +932,7 @@ function StickyTopBar({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div ref={rootRef} className={`sticky-back -mx-6 px-6 md:-mx-10 md:px-10 lg:-mx-12 lg:px-12 ${scrolled ? "is-scrolled" : ""}`}>
-      <div className="flex items-center justify-end gap-1">{children}</div>
+      <div className="flex items-center justify-between gap-2">{children}</div>
     </div>
   );
 }
@@ -1141,6 +1141,45 @@ function Home({
     <main className="view-in mx-auto w-full max-w-xl px-6 pb-10 md:max-w-3xl md:px-10 lg:max-w-6xl lg:px-12 lg:pb-16">
       {/* Settings + logout on the sticky top bar, same surface as sub-pages. */}
       <StickyTopBar>
+        {/* Left: streak + entry icons. Labels show on wider screens,
+            icons only on phones (aria-labels always present). */}
+        <nav aria-label="快捷入口" className="-ml-2 flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <span
+            role="img"
+            aria-label={`连续学习 ${data.streak} 天`}
+            title={`连续学习 ${data.streak} 天`}
+            className="flex min-h-11 items-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)]"
+          >
+            <FlameIcon size={15} lit={data.streak > 0} />
+            <span aria-hidden className="font-semibold tabular-nums text-[var(--text)]">{data.streak}</span>
+            <span aria-hidden className="hidden md:inline">天</span>
+          </span>
+          <button
+            type="button"
+            onClick={onReview}
+            disabled={reviewPending || data.mistakeCount === 0}
+            aria-label={data.mistakeCount > 0 ? `错题本，复习错题 ${data.mistakeCount} 题` : "错题本，暂无错题"}
+            title="复习错题"
+            className="hvr-link pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)] disabled:opacity-50"
+          >
+            <NotebookIcon />
+            <span aria-hidden className="hidden md:inline">错题本</span>
+            {data.mistakeCount > 0 && (
+              <span aria-hidden className="font-semibold tabular-nums text-[var(--vermilion)]">{data.mistakeCount}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenAchievements}
+            aria-label={`成就墙，已解锁 ${unlockedCount} 个成就，共 ${ACHIEVEMENTS.length} 个${highestRank > 0 ? `，最高段位${rankName(highestRank)}` : ""}`}
+            title="成就墙"
+            className="hvr-link pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)]"
+          >
+            <span aria-hidden className="jp-serif flex h-5 w-5 items-center justify-center rounded-full bg-[var(--seal)] text-[11px] text-white">賞</span>
+            <span aria-hidden className="hidden md:inline">成就墙</span>
+          </button>
+        </nav>
+        <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={onOpenSettings}
@@ -1164,6 +1203,7 @@ function Home({
           <LogoutIcon />
           退出
         </button>
+        </div>
       </StickyTopBar>
       {showRetro && (
         <section
@@ -1277,10 +1317,10 @@ function Home({
           settings happens on the settings page. */}
       <section aria-label="学习状态" className="mt-11 lg:mt-0">
         {/* Anchor: level as the one big number, XP beside it, the
-            progress bar as the section's main line. Icons stay
-            rationed (flame = streak concept, notebook = entry,
-            seal = achievement); pure numbers get none. Groups are
-            split by hairlines and alignment, never boxed cards. */}
+            progress bar as the section's main line. Streak / mistake
+            book / achievements live in the top bar; completed-count
+            and best-combo live on the achievement wall. Groups are
+            split by whitespace and alignment, never boxed cards. */}
         <div className="flex items-baseline gap-x-5">
           <p className="flex items-baseline gap-2">
             <span aria-hidden className="h-2 w-2 shrink-0 translate-y-[-1px] bg-[var(--accent)]" />
@@ -1313,34 +1353,7 @@ function Home({
           />
         </div>
 
-        <dl className="mt-5 grid grid-cols-3 gap-x-4 border-t border-[var(--border)] pt-4">
-          <div>
-            <dt className="flex items-center gap-1 text-[13px] text-[var(--dim)]">
-              <FlameIcon size={13} lit={data.streak > 0} />
-              连续天数
-            </dt>
-            <dd className="mt-1 text-[20px] font-semibold leading-none tabular-nums">
-              {data.streak}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[13px] text-[var(--dim)]">已完成课程</dt>
-            <dd className="mt-1 text-[20px] font-semibold leading-none tabular-nums">
-              {completedCount}
-              <span className="text-[13px] font-normal text-[var(--dim)]">
-                /{ALL_LESSONS.length} 课
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[13px] text-[var(--dim)]">最高连对</dt>
-            <dd className="mt-1 text-[20px] font-semibold leading-none tabular-nums">
-              {data.bestCombo}
-            </dd>
-          </div>
-        </dl>
-
-        <div className="mt-5 flex items-center gap-3.5 border-t border-[var(--border)] pt-4">
+        <div className="mt-7 flex items-center gap-3.5">
           <DailyGoalRing
             size={44}
             todayXp={data.todayXp}
@@ -1368,7 +1381,7 @@ function Home({
           </div>
         </div>
         {data.knowledge.total > 0 && (
-          <div className="mt-5 border-t border-[var(--border)] pt-4">
+          <div className="mt-7">
             <p className="flex items-center gap-2 text-[13px] font-medium text-[var(--dim)]">
               <span aria-hidden className="h-2 w-2 shrink-0 bg-[var(--yamabuki)]" />
               知识点
@@ -1402,74 +1415,10 @@ function Home({
         )}
       </section>
 
-      {/* Secondary entries: function links only (review, badges).
-          Settings have their own page and entry, never mixed in. */}
-      <nav
-        aria-label="更多入口"
-        className="mt-5 flex flex-wrap items-center gap-x-6 border-t border-[var(--border)] pt-2 lg:mt-8"
-      >
-        <button
-          type="button"
-          onClick={onReview}
-          disabled={reviewPending || data.mistakeCount === 0}
-          className="hvr-link flex min-h-11 items-center gap-1.5 text-sm font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4 disabled:text-[var(--dim)] disabled:no-underline"
-        >
-          <NotebookIcon />
-          复习错题
-          {data.mistakeCount > 0 ? (
-            <span className="font-semibold tabular-nums text-[var(--vermilion)]">
-              {data.mistakeCount} 题
-            </span>
-          ) : (
-            <span className="font-normal text-[var(--dim)]">（空）</span>
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={onOpenAchievements}
-          aria-label={`成就墙，已解锁 ${unlockedCount} 个成就，共 ${ACHIEVEMENTS.length} 个${highestRank > 0 ? `，最高段位${rankName(highestRank)}` : ""}`}
-          className="hvr-link flex min-h-11 items-center gap-1.5 text-sm font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4"
-        >
-          <span
-            aria-hidden
-            className="jp-serif flex h-5 w-5 items-center justify-center rounded-full bg-[var(--seal)] text-[11px] text-white"
-          >
-            賞
-          </span>
-          成就墙
-          <span className="font-normal tabular-nums text-[var(--dim)]">
-            {unlockedCount}/{ACHIEVEMENTS.length}
-            {highestRank > 0 && ` · 最高${rankName(highestRank)}`}
-          </span>
-        </button>
-      </nav>
       </div>
       </div>
 
-      {/* Legend for the path blocks: four states, shape + color +
-          words (never color alone). */}
-      <p
-        aria-label="图例：群青方块带对勾是已完成，群青方块带山吹边框是当前课，浅色方块是未学，虚线空心方块是已跳过"
-        className="mb-6 mt-12 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[var(--dim)] lg:mt-16 lg:text-sm"
-      >
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] bg-[var(--badge-blue)] text-[10px] font-bold text-[var(--badge-on-blue)]">✓</span>
-          已完成
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] bg-[var(--badge-blue)] text-[10px] font-bold text-[var(--badge-on-blue)]" style={{ boxShadow: "0 0 0 2px var(--bg), 0 0 0 4px var(--yamabuki)" }}>2</span>
-          当前课
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] bg-[var(--badge-future-bg)] text-[10px] font-bold text-[var(--badge-future-text)]">3</span>
-          未学
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] border-2 border-dashed border-[var(--badge-skipped)] bg-transparent text-[10px] font-bold text-[var(--badge-skipped)]">4</span>
-          已跳过
-        </span>
-      </p>
-
+      <div className="mt-12 lg:mt-16">
       {/* Course map: units fold to one row (completed / future by
           default, the current unit open; manual toggles remembered).
           Inside an open unit, a winding path of circular nodes:
@@ -1748,6 +1697,7 @@ function Home({
         </section>
         );
       })}
+      </div>
 
       {currentLesson && currentFar && (
         <button
