@@ -2,7 +2,7 @@
 
 面向中文初学者的互动式日语学习网页：像搭积木一样，一课一课把假名、词汇和语法垒起来。
 
-在线体验：[tsumiki.xu6648.workers.dev](https://tsumiki.xu6648.workers.dev)（免费注册，手机和电脑打开是同一份进度）
+在线体验：[tsumiki.top](https://tsumiki.top)（免费注册，手机和电脑打开是同一份进度；备用地址 [tsumiki.xu6648.workers.dev](https://tsumiki.xu6648.workers.dev)）
 
 ![Tsumiki 首页（桌面端）](docs/images/home-desktop.svg)
 
@@ -59,5 +59,5 @@ React 19 + TypeScript + Tailwind CSS v4（前端）· Cloudflare Worker + D1（�
 
 ## 隐私、协议与反馈
 
-- [隐私政策](https://tsumiki.xu6648.workers.dev/privacy) · [用户协议](https://tsumiki.xu6648.workers.dev/terms)：无广告、无第三方统计；数据导出与账号删除在设置页自助完成。
+- [隐私政策](https://tsumiki.top/privacy) · [用户协议](https://tsumiki.top/terms)：无广告、无第三方统计；数据导出与账号删除在设置页自助完成。
 - 问题与建议请走 [GitHub Issues](https://github.com/herricane/tsumiki/issues)，请勿在公开 Issue 中发布邮箱、密码等个人信息。
