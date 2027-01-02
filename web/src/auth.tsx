@@ -7,14 +7,19 @@
 // Turnstile keys configured, /api/auth/providers returns a site key
 // and the login/register form shows the bot-check widget.
 
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiGet, apiPost } from "./api";
 import { preloadApp } from "./app-lazy";
 import { siGithub, siGoogle } from "simple-icons";
 import { HomeIcon } from "./icons";
-const HeroWritingDemo = lazy(() =>
-  import("./writing").then((m) => ({ default: m.HeroWritingDemo })),
-);
+import {
+  ACHIEVEMENTS,
+  AchievementMedallion,
+  AchievementName,
+  RANK_NAMES,
+  rankColor,
+  rankInkColor,
+} from "./game";
 import {
   clearSnapshot,
   forgetAuth,
@@ -115,8 +120,9 @@ const FEATURES: [string, string][] = [
 // Tabs switch the preview; the kana blocks beside it are pure
 // decoration (slow drift + hover highlight, no click action —
 // user feedback 2027-01-02). The three demos are the product's
-// differentiators — pitch line, stroke order, kanji look-alikes
-// that mislead Chinese readers.
+// differentiators — pitch line, kanji look-alikes that mislead
+// Chinese readers, and the nine-tier achievement seals (stroke
+// order dropped 2027-01-02: not a pain point for Chinese readers).
 const DEMOS = [
   {
     tab: "音调高低线",
@@ -125,16 +131,16 @@ const DEMOS = [
     note: "每个新词都标音调高低线：线在上读高、落下读低，听辨题专练长音、促音和音调对立。",
   },
   {
-    tab: "笔顺描红",
-    tag: "书写 · 笔顺",
-    glyph: "語",
-    note: "540 个汉字带笔顺动画和米字格描红练习，写错顺序当场指出。",
-  },
-  {
     tab: "形近易混词",
     tag: "新词 · 警示",
     glyph: "安い",
     note: "和中文长得像、意思却不同的词先提醒：安い 是便宜，不是安全。",
+  },
+  {
+    tab: "成就印章",
+    tag: "成就 · 段位",
+    glyph: "賞",
+    note: `${ACHIEVEMENTS.length} 个成就各有九个段位，印章颜色随段位而变；段位只升不降，登顶英杰后带上 ∞。`,
   },
 ] as const;
 
@@ -173,6 +179,65 @@ function PitchDemo() {
       <p className="mt-1 text-xs text-[var(--dim)]">
         假名上方细线：在线上读高，落下读低
       </p>
+    </div>
+  );
+}
+
+// Achievement demo mirrors the real wall: the same medallion,
+// tier pips, progress bar and nine-tier legend (game.tsx), with a
+// sample 連勝 at 黄金 so the seal colors read at a glance.
+function AchievementDemo() {
+  const def = ACHIEVEMENTS[0];
+  const rank = 3;
+  const value = 71;
+  if (!def) return null;
+  const reachedAt = def.thresholds[rank - 1] ?? 0;
+  const nextTarget = def.thresholds[rank] ?? value;
+  const progress = Math.round(((value - reachedAt) / (nextTarget - reachedAt)) * 100);
+  return (
+    <div>
+      <div className="flex items-center gap-4">
+        <AchievementMedallion def={def} rank={rank} size={64} />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-baseline gap-x-2.5">
+            <span className="jp-serif text-xl font-semibold">
+              <AchievementName def={def} />
+            </span>
+            <span className="text-sm font-semibold" style={{ color: rankInkColor(rank) }}>
+              黄金
+            </span>
+            <span aria-hidden className="flex items-center gap-1">
+              {RANK_NAMES.map((name, i) => (
+                <span key={name} className="h-1.5 w-1.5 rounded-full"
+                  style={{ background: i < rank ? rankInkColor(i + 1) : "var(--border)" }} />
+              ))}
+            </span>
+          </p>
+          <p className="mt-0.5 text-sm text-[var(--dim)]">{def.condition}</p>
+          <span aria-hidden className="mt-2.5 block h-[3px] bg-[var(--border)]">
+            <span className="block h-full" style={{ width: `${progress}%`, background: rankInkColor(rank) }} />
+          </span>
+          <p className="mt-1.5 text-sm tabular-nums text-[var(--dim)]">
+            当前 {value} 连对 · 距{RANK_NAMES[rank]}（{nextTarget} 连对）还差 {nextTarget - value}
+          </p>
+        </div>
+      </div>
+      <ol aria-label="段位阶梯：青铜、白银、黄金、白金、翡翠、钻石、大师、宗师、英杰，英杰之后无限刷新"
+        className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {RANK_NAMES.map((name, i) => (
+          <li key={name} className="flex items-center gap-1.5 text-[13px]">
+            <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full"
+              style={{
+                background: rankColor(i + 1),
+                boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent)",
+              }} />
+            <span className={i + 1 === rank ? "font-semibold" : "text-[var(--dim)]"}>
+              {name}
+              {i === RANK_NAMES.length - 1 && " ∞"}
+            </span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -266,13 +331,13 @@ function Landing({ go }: { go: (v: View) => void }) {
               <div className="mt-2">
                 {demo === 0 ? (
                   <PitchDemo />
-                ) : demo === 1 ? (
-                  <Suspense fallback={<div className="mx-auto aspect-square w-full max-w-[248px] border border-[var(--border)]" aria-hidden />}><HeroWritingDemo /></Suspense>
+                ) : demo === 2 ? (
+                  <AchievementDemo />
                 ) : (
                   <p className="jp-serif text-[40px] font-semibold leading-tight">{d.glyph}</p>
                 )}
               </div>
-              {demo !== 1 && (
+              {demo !== 2 && (
                 <ul className="mt-5 space-y-2.5">
                   {(demo === 0 ? PITCH_OPTIONS : LOOKALIKE_OPTIONS).map((o) => (
                     <li key={o.text}

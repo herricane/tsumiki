@@ -4,7 +4,7 @@
 
 在线体验：[tsumiki.top](https://tsumiki.top)（免费注册，手机和电脑打开是同一份进度；备用地址 [tsumiki.xu6648.workers.dev](https://tsumiki.xu6648.workers.dev)）
 
-![Tsumiki 首页（桌面端）](docs/images/home-desktop.svg?v=2)
+![Tsumiki 首页（桌面端）](docs/images/home-desktop.svg?v=3)
 
 <img src="docs/images/home-mobile.svg?v=2" alt="Tsumiki 登录后课程总览（手机端，演示进度）" width="320">
 
