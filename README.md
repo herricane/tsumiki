@@ -1,12 +1,25 @@
-# Tsumiki · 積み木
+<p align="center"><img src="docs/images/logo.svg" alt="Tsumiki" width="72" height="72"></p>
 
-面向中文初学者的互动式日语学习网页：像搭积木一样，一课一课把假名、词汇和语法垒起来。
+<h1 align="center">積み木 Tsumiki</h1>
 
-在线体验：[tsumiki.top](https://tsumiki.top)（免费注册，手机和电脑打开是同一份进度；备用地址 [tsumiki.xu6648.workers.dev](https://tsumiki.xu6648.workers.dev)）
+<p align="center"><strong>一课一块，把日语搭起来。</strong><br>
+面向中文初学者的互动式日语学习网页：66 课 969 题，从五十音到 N5，听说读写全覆盖。<br>
+没有广告、没有能量限制，只有学习、答题、升级的正反馈。</p>
 
-![Tsumiki 首页（桌面端）](docs/images/home-desktop.svg?v=3)
+<p align="center"><a href="https://tsumiki.top"><strong>tsumiki.top</strong></a> · <a href="https://tsumiki.xu6648.workers.dev">备用地址</a> · <a href="docs/FORKING.md">二开指南</a></p>
 
-<img src="docs/images/home-mobile.svg?v=2" alt="Tsumiki 登录后课程总览（手机端，演示进度）" width="320">
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT">
+  <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-3178c6?style=flat-square" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-f38020?style=flat-square" alt="Cloudflare Workers + D1">
+</p>
+
+<p align="center">
+  <img src="docs/images/home-desktop.svg?v=4" alt="Tsumiki 首页（桌面端）" width="74%"><img src="docs/images/home-mobile.svg?v=3" alt="Tsumiki 登录后课程总览（手机端，演示进度）" width="25%">
+</p>
+
+<p align="center"><sub>桌面端首页 · 手机端课程总览（演示进度）——免费注册，手机和电脑打开是同一份进度</sub></p>
 
 ## 为什么做这个
 
