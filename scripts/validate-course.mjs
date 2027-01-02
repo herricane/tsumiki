@@ -1,10 +1,10 @@
 // Validate a language pack course.json against site.config features.
 // Usage: node scripts/validate-course.mjs [course.json] [config.json]
 import { readFileSync, existsSync } from "node:fs";
-const coursePath = process.argv[2] ?? "content/ja/course.json";
 const configPath = process.argv[3] ?? "site.config.json";
-const course = JSON.parse(readFileSync(coursePath, "utf8"));
 const config = JSON.parse(readFileSync(configPath, "utf8"));
+const coursePath = process.argv[2] ?? `content/${config.targetLanguage}/course.json`;
+const course = JSON.parse(readFileSync(coursePath, "utf8"));
 const errors = [];
 const GATED = { kana_read:"kana", kana_write:"kana", writing:"strokeWriting", listen_type:"kanaKeyboard" };
 const KNOWN = new Set(["choice_zh","choice_ja","choice_target","listen_choice","fill_blank","build_sentence","speak",...Object.keys(GATED)]);

@@ -4,6 +4,7 @@
 // review replays previously missed exercises. All progress is persisted
 // through the thin storage interface in storage.ts.
 
+import { SITE } from "./site-config";
 import {
   useEffect,
   useLayoutEffect,
@@ -1803,7 +1804,7 @@ function DailyReviewRow({
   if (total === 0) {
     return (
       <p className="mt-5 max-w-[34em] text-sm leading-relaxed text-[var(--dim)]">
-        完成第一课后，学过的假名、单词和语法会按间隔安排复习：答对拉长间隔，答错回到近期队列。
+        完成第一课后，学过的{SITE.features.kana ? "假名、" : ""}单词和语法会按间隔安排复习：答对拉长间隔，答错回到近期队列。
       </p>
     );
   }

@@ -30,7 +30,7 @@ import {
   type Lesson,
   type RawExercise,
 } from "./content";
-import { FEATURES } from "./site-config";
+import { FEATURES, SITE } from "./site-config";
 
 export type KpKind = "kana" | "word" | "grammar";
 
@@ -730,7 +730,7 @@ export function generateReviewRaw(
       return {
         ...baseRaw(kp),
         type: "choice_ja",
-        prompt_zh: `“${kp.meaningZh}”用日语怎么说？`,
+        prompt_zh: `“${kp.meaningZh}”用${SITE.targetLanguageName}怎么说？`,
         options: shuffled(
           [kp.label, ...distractors(kp, (p) => p.label, seed, learnedLessonIndex)],
           `${seed}:opts`,
@@ -961,7 +961,7 @@ function reinforceRaw(
     return {
       ...base,
       type: "choice_ja",
-      prompt_zh: `“${kp.meaningZh}”用日语怎么说？`,
+      prompt_zh: `“${kp.meaningZh}”用${SITE.targetLanguageName}怎么说？`,
       options: shuffled(
         [kp.label, ...distractors(kp, (p) => p.label, seed, kp.lessonIndex)],
         `${seed}:opts`,

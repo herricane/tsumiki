@@ -20,7 +20,7 @@ import {
   rankColor,
   rankInkColor,
 } from "./game";
-import { SITE } from "./site-config";
+import { FEATURES as SITE_FEATURES, SITE } from "./site-config";
 import {
   clearSnapshot,
   forgetAuth,
@@ -110,9 +110,13 @@ function SignedOut() {
   return <Landing go={go} />;
 }
 
-const FEATURES: [string, string][] = [
+const FEATURES: [string, string][] = SITE_FEATURES.kana ? [
   ["听说读写，一课全练", "认读、听辨、听写、拼句、跟读、描红笔顺，每课十余题轮换，不只点选。"],
   ["为中文母语者标坑", "音调高低线、形近易混词警示（如「安い」是便宜不是安全）、音读训读标注，读错之前先提醒。"],
+  ["间隔复习，不靠自觉", "每个知识点按 1→3→7→14→30→60 天排期，到期自动混进新课，错题进错题本回炉。"],
+  ["游戏感只激励", "连对、经验、每日目标、九段位印章成就。没有能量限制，没有广告，答错不扣分。"],
+] : [
+  ["听说读写，一课全练", "认读、听辨、拼句、跟读轮换，每课十余题，不只点选。"],
   ["间隔复习，不靠自觉", "每个知识点按 1→3→7→14→30→60 天排期，到期自动混进新课，错题进错题本回炉。"],
   ["游戏感只激励", "连对、经验、每日目标、九段位印章成就。没有能量限制，没有广告，答错不扣分。"],
 ];
@@ -274,7 +278,8 @@ const KANA_DRIFT = [
 
 function Landing({ go }: { go: (v: View) => void }) {
   const [demo, setDemo] = useState(0);
-  const d = DEMOS[demo] ?? DEMOS[0];
+  const effDemo = SITE_FEATURES.kana ? demo : 2;
+  const d = DEMOS[effDemo] ?? DEMOS[0];
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-5">
@@ -290,12 +295,12 @@ function Landing({ go }: { go: (v: View) => void }) {
       <main className="view-in mx-auto w-full max-w-6xl px-6 pb-safe">
         <section className="grid items-center gap-12 pt-12 md:pt-16 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16 lg:pt-20">
           <div>
-            <p className="zh-serif text-lg text-[var(--dim)]"><span className="jp-serif">つみき</span> · 像搭积木一样学日语</p>
+            {SITE_FEATURES.kana ? <p className="zh-serif text-lg text-[var(--dim)]"><span className="jp-serif">つみき</span> · 像搭积木一样学日语</p> : <p className="zh-serif text-lg text-[var(--dim)]">像搭积木一样学{SITE.targetLanguageName}</p>}
             <h1 className="zh-serif mt-3 text-[40px] font-semibold leading-tight md:text-[56px]">
-              一课一块，<br />把日语搭起来。
+              一课一块，<br />把{SITE.targetLanguageName}搭起来。
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-[var(--dim)]">
-              从五十音到 N5 的互动课程：听说读写全覆盖、音调标注、间隔复习、段位成就。
+              {SITE_FEATURES.kana ? "从五十音到 N5 的互动课程：听说读写全覆盖、音调标注、间隔复习、段位成就。" : SITE.description}
               没有能量限制，没有广告，只有学习、答题、升级的正反馈。
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-6">
@@ -308,7 +313,7 @@ function Landing({ go }: { go: (v: View) => void }) {
                 已有账号，登录
               </button>
             </div>
-            <dl className="mt-12 flex gap-7 md:gap-12" aria-label="课程规模">
+            {SITE_FEATURES.kana && <dl className="mt-12 flex gap-7 md:gap-12" aria-label="课程规模">
               {[
                 ["66", "课 · 11 单元", "var(--block-blue)"],
                 ["969", "道互动练习", "var(--block-yellow)"],
@@ -320,7 +325,7 @@ function Landing({ go }: { go: (v: View) => void }) {
                   <dt className="mt-2 whitespace-nowrap text-[13px] text-[var(--dim)]">{label}</dt>
                 </div>
               ))}
-            </dl>
+            </dl>}
           </div>
 
           {/* Visual subject: a real answer preview beside the u-column
@@ -332,17 +337,17 @@ function Landing({ go }: { go: (v: View) => void }) {
             <div className="block-hard w-full max-w-md rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-6 lg:self-center">
               <p className="text-sm font-semibold text-[var(--yamabuki-text)]">{d.tag}</p>
               <div className="mt-2">
-                {demo === 0 ? (
+                {effDemo === 0 ? (
                   <PitchDemo />
-                ) : demo === 2 ? (
+                ) : effDemo === 2 ? (
                   <AchievementDemo />
                 ) : (
                   <p className="jp-serif text-[40px] font-semibold leading-tight">{d.glyph}</p>
                 )}
               </div>
-              {demo !== 2 && (
+              {effDemo !== 2 && (
                 <ul className="mt-5 space-y-2.5">
-                  {(demo === 0 ? PITCH_OPTIONS : LOOKALIKE_OPTIONS).map((o) => (
+                  {(effDemo === 0 ? PITCH_OPTIONS : LOOKALIKE_OPTIONS).map((o) => (
                     <li key={o.text}
                       className={`flex min-h-11 items-center gap-2 rounded-[4px] border px-4 py-2.5 text-base ${
                         o.state === "ok"
@@ -358,7 +363,7 @@ function Landing({ go }: { go: (v: View) => void }) {
                 </ul>
               )}
               <p className="mt-4 text-sm leading-relaxed text-[var(--dim)]">{d.note}</p>
-              <div className="mt-5 flex gap-5 border-t border-[var(--border)] pt-3" role="tablist" aria-label="演示切换">
+              {SITE_FEATURES.kana && <div className="mt-5 flex gap-5 border-t border-[var(--border)] pt-3" role="tablist" aria-label="演示切换">
                 {DEMOS.map((t, i) => (
                   <button key={t.tab} type="button" role="tab" aria-selected={demo === i}
                     onClick={() => setDemo(i)}
@@ -366,9 +371,9 @@ function Landing({ go }: { go: (v: View) => void }) {
                     {t.tab}
                   </button>
                 ))}
-              </div>
+              </div>}
             </div>
-            <div className="flex flex-wrap gap-2 lg:flex-col lg:flex-nowrap lg:justify-center" aria-hidden="true">
+            {SITE_FEATURES.kana && <div className="flex flex-wrap gap-2 lg:flex-col lg:flex-nowrap lg:justify-center" aria-hidden="true">
               {KANA_COLUMN.map((k, i) => {
                 const drift = KANA_DRIFT[i] ?? KANA_DRIFT[0];
                 const hover = k === "つ" ? ["var(--seal)", "#ffffff"] as const : (BLOCK_HOVER[i % 3] ?? BLOCK_HOVER[0]);
@@ -391,7 +396,7 @@ function Landing({ go }: { go: (v: View) => void }) {
                   </span>
                 );
               })}
-            </div>
+            </div>}
           </div>
         </section>
         <section className="mt-20 border-t border-[var(--border)] pt-10 md:mt-24">
@@ -408,9 +413,9 @@ function Landing({ go }: { go: (v: View) => void }) {
           </div>
         </section>
         <section className="mt-20 border-t border-[var(--border)] py-10">
-          <p className="zh-serif text-2xl font-semibold">从五十音，一块一块往上搭</p>
+          <p className="zh-serif text-2xl font-semibold">{SITE_FEATURES.kana ? "从五十音，一块一块往上搭" : `从第一课开始，一块一块往上搭`}</p>
           <p className="mt-2 max-w-2xl leading-relaxed text-[var(--dim)]">
-            假名、判断句、形容词、动词活用、比较、授受与自他——按 OpenJLPT N5 词表，674 词全覆盖，按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。
+            {SITE_FEATURES.kana ? "假名、判断句、形容词、动词活用、比较、授受与自他——按 OpenJLPT N5 词表，674 词全覆盖，按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。" : "按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。"}
           </p>
           <button type="button" onClick={() => go("register")}
             className="btn-block hvr-primary mt-8 min-h-12 rounded-[4px] bg-[var(--accent)] px-8 py-3.5 text-base font-semibold text-[var(--on-accent)]">
@@ -420,7 +425,7 @@ function Landing({ go }: { go: (v: View) => void }) {
         <footer className="flex flex-wrap gap-x-6 gap-y-2 border-t border-[var(--border)] py-8 text-sm text-[var(--dim)]">
           <a href="/privacy" className="hvr-link text-[var(--accent)]">隐私政策</a>
           <a href="/terms" className="hvr-link text-[var(--accent)]">用户协议</a>
-          <span>課程数据：OpenJLPT · KanjiVG · Kanjium（CC BY-SA）</span>
+          {SITE_FEATURES.kana && <span>課程数据：OpenJLPT · KanjiVG · Kanjium（CC BY-SA）</span>}
         </footer>
       </main>
     </div>
