@@ -50,6 +50,7 @@ import {
   FlameIcon,
   promotionText,
   PromotionText,
+  onRankColor,
   rankColor,
   rankInkColor,
   rankName,
@@ -1175,7 +1176,13 @@ function Home({
             title="成就墙"
             className="hvr-link pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)]"
           >
-            <span aria-hidden className="jp-serif flex h-5 w-5 items-center justify-center rounded-full bg-[var(--seal)] text-[11px] text-white">賞</span>
+            {/* Seal color = highest tier reached (no tier text in the
+                bar; the aria-label names it). Rank 0 stays gray. */}
+            <span
+              aria-hidden
+              className={`jp-serif flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${highestRank >= 1 ? "" : "border border-[var(--border)] text-[var(--dim)] opacity-60"}`}
+              style={highestRank >= 1 ? { background: rankColor(highestRank), color: onRankColor(highestRank) } : undefined}
+            >賞</span>
             <span aria-hidden className="hidden md:inline">成就墙</span>
           </button>
         </nav>
