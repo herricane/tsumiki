@@ -21,6 +21,7 @@
 //   hashed in D1 so logout/revocation is a row delete.
 
 import { all, first, run } from "./db";
+import { ensureMistakeStreakColumns } from "./logic";
 import type { Env } from "./env";
 
 export const SESSION_COOKIE = "tsumiki_session";
@@ -929,6 +930,7 @@ export async function resetPassword(
 // (password hash, session/token hashes are never included).
 export async function exportAccountData(env: Env, user: AuthedUser) {
   await ensureAuthSchema(env);
+  await ensureMistakeStreakColumns(env.DB);
   const db = env.DB;
   const account = await first<{ id: string; email: string; created_at: number; password_hash: string | null }>(
     db, "SELECT id,email,created_at,password_hash FROM users WHERE id=?", user.id);
@@ -938,8 +940,8 @@ export async function exportAccountData(env: Env, user: AuthedUser) {
       all(db, "SELECT provider,provider_user_id,created_at FROM oauth_accounts WHERE user_id=?", user.id),
       first(db, "SELECT * FROM progress WHERE user_id=?", user.id),
       all(db, "SELECT lesson_id,status,best_score,best_total,attempts,updated_at FROM lesson_status WHERE user_id=? ORDER BY lesson_id", user.id),
-      all<{ exercise_key: string; exercise_json: string; wrong_count: number; last_wrong_at: number }>(
-        db, "SELECT exercise_key,exercise_json,wrong_count,last_wrong_at FROM mistakes WHERE user_id=? ORDER BY last_wrong_at", user.id),
+      all<{ exercise_key: string; exercise_json: string; wrong_count: number; last_wrong_at: number; correct_streak: number; last_correct_date: string | null }>(
+        db, "SELECT exercise_key,exercise_json,wrong_count,last_wrong_at,correct_streak,last_correct_date FROM mistakes WHERE user_id=? ORDER BY last_wrong_at", user.id),
       all(db, "SELECT date,xp,updated_at FROM daily_xp WHERE user_id=? ORDER BY date", user.id),
       all(db, "SELECT achievement_id,rank,refresh_count,unlocked_at,updated_at FROM achievements WHERE user_id=?", user.id),
       all(db, "SELECT unit_id,celebrated_at FROM unit_celebrations WHERE user_id=?", user.id),
@@ -963,6 +965,8 @@ export async function exportAccountData(env: Env, user: AuthedUser) {
       exercise: JSON.parse(m.exercise_json) as unknown,
       wrongCount: m.wrong_count,
       lastWrongAt: m.last_wrong_at,
+      correctStreak: m.correct_streak,
+      lastCorrectDate: m.last_correct_date,
     })),
     dailyXp,
     achievements,

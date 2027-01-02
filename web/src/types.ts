@@ -114,6 +114,8 @@ export interface MistakeEntry {
   lessonId: string;
   exerciseJson: string;
   wrongCount: number;
+  /** 1 once answered right first-try; one more on a later day clears it. */
+  correctStreak: number;
 }
 
 export interface WritingResult {

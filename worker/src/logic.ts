@@ -7,8 +7,13 @@
 //           correct answer at a 3+ combo capped at +10 per round,
 //           +10 first-completion bonus, +5 perfect bonus. Replaying
 //           a completed lesson earns no XP.
-//   review: 2 per mistake cleared (1 for a drill), same bonuses,
-//           +5 full-clear. Daily/unit SRS review: 2 per first-try.
+//   review: 2 per mistake first-try correct that advances its
+//           clear streak (1 for a drill), same bonuses, +5 when
+//           every item advanced. A mistake leaves the book only
+//           after two first-try corrects on different local dates;
+//           a same-day repeat neither advances nor re-earns XP, and
+//           any new wrong answer resets the streak to zero.
+//           Daily/unit SRS review: 2 per first-try.
 //   SRS:    correct climbs the 1/3/7/14/30/60-day ladder; wrong
 //           drops two rungs and is due today. Skipped lessons never
 //           enter the queue until completed.
@@ -884,13 +889,15 @@ function upsertMistakeStmts(
   return items.map((item) =>
     stmt(
       db,
-      `INSERT INTO mistakes (user_id, exercise_key, lesson_id, exercise_json, wrong_count, last_wrong_at)
-       VALUES (?, ?, ?, ?, 1, ?)
+      `INSERT INTO mistakes (user_id, exercise_key, lesson_id, exercise_json, wrong_count, last_wrong_at, correct_streak, last_correct_date)
+       VALUES (?, ?, ?, ?, 1, ?, 0, NULL)
        ON CONFLICT(user_id, exercise_key) DO UPDATE
          SET exercise_json = excluded.exercise_json,
              lesson_id = excluded.lesson_id,
              wrong_count = mistakes.wrong_count + 1,
-             last_wrong_at = excluded.last_wrong_at`,
+             last_wrong_at = excluded.last_wrong_at,
+             correct_streak = 0,
+             last_correct_date = NULL`,
       userId,
       item.key,
       item.lessonId,
@@ -900,24 +907,96 @@ function upsertMistakeStmts(
   );
 }
 
-function deleteMistakeStmts(
+let mistakeStreakReady: Promise<void> | null = null;
+/** Runtime migration: clear-streak columns on pre-existing DBs. */
+export function ensureMistakeStreakColumns(db: D1Database): Promise<void> {
+  mistakeStreakReady ??= (async () => {
+    const cols = await db
+      .prepare("PRAGMA table_info(mistakes)")
+      .all<{ name: string }>();
+    const have = new Set(cols.results.map((c) => c.name));
+    const add: Array<[string, string]> = [
+      ["correct_streak", "INTEGER NOT NULL DEFAULT 0"],
+      ["last_correct_date", "TEXT"],
+    ];
+    for (const [name, type] of add) {
+      if (have.has(name)) continue;
+      try {
+        await db
+          .prepare(`ALTER TABLE mistakes ADD COLUMN ${name} ${type}`)
+          .run();
+      } catch (e) {
+        const again = await db
+          .prepare("PRAGMA table_info(mistakes)")
+          .all<{ name: string }>();
+        if (!again.results.some((c) => c.name === name)) throw e;
+      }
+    }
+  })().catch((e) => {
+    mistakeStreakReady = null;
+    throw e;
+  });
+  return mistakeStreakReady;
+}
+
+/**
+ * Credit first-try corrects against the mistake book. A row leaves
+ * only on its second first-try correct on a later local date than
+ * the first; the first correct just arms the streak (streak=1,
+ * dated today). Same-day repeats match neither statement, so they
+ * neither advance nor re-earn XP. Both statements are conditional
+ * UPDATE/DELETE ... RETURNING, so concurrent settles cannot
+ * double-credit the same transition.
+ * Returns how many rows advanced (armed + cleared) and cleared.
+ */
+async function creditMistakeCorrects(
   db: D1Database,
   userId: string,
   keys: string[],
-): D1PreparedStatement[] {
-  const out: D1PreparedStatement[] = [];
+  localDate: string,
+): Promise<{ advanced: number; cleared: number }> {
+  if (keys.length === 0) return { advanced: 0, cleared: 0 };
+  const stmts: D1PreparedStatement[] = [];
   for (let i = 0; i < keys.length; i += IN_CHUNK) {
     const chunk = keys.slice(i, i + IN_CHUNK);
-    out.push(
+    // Second correct on a later local date: remove from the book.
+    stmts.push(
       stmt(
         db,
-        `DELETE FROM mistakes WHERE user_id = ? AND exercise_key IN (${placeholders(chunk.length)}) RETURNING exercise_key`,
+        `DELETE FROM mistakes
+          WHERE user_id = ? AND exercise_key IN (${placeholders(chunk.length)})
+            AND correct_streak >= 1
+            AND last_correct_date IS NOT NULL
+            AND last_correct_date < ?
+          RETURNING exercise_key`,
+        userId,
+        ...chunk,
+        localDate,
+      ),
+    );
+    // First correct: arm the streak, dated by the learner's local day.
+    stmts.push(
+      stmt(
+        db,
+        `UPDATE mistakes
+            SET correct_streak = 1, last_correct_date = ?
+          WHERE user_id = ? AND exercise_key IN (${placeholders(chunk.length)})
+            AND correct_streak = 0
+          RETURNING exercise_key`,
+        localDate,
         userId,
         ...chunk,
       ),
     );
   }
-  return out;
+  const results = await batch(db, stmts);
+  let cleared = 0;
+  let armed = 0;
+  results.forEach((r, i) => {
+    if (i % 2 === 0) cleared += r.results.length;
+    else armed += r.results.length;
+  });
+  return { advanced: armed + cleared, cleared };
 }
 
 async function remainingMistakes(
@@ -1136,8 +1215,9 @@ export async function completeLesson(
   // Independent reads in parallel; writes below go out as D1 batches.
   // Settlement used to await ~50-80 serial queries (one per KP,
   // mistake, achievement...), which took seconds over D1 round trips.
-  const [prog, existing, completedBefore] = await Promise.all([
+  const [prog, , existing, completedBefore] = await Promise.all([
       ensureProgress(db, userId),
+      ensureMistakeStreakColumns(db).then(() => null),
       first<{
         status: string;
         best_score: number;
@@ -1370,14 +1450,16 @@ export async function getMistakes(
   userId: string,
   limit: number,
 ) {
+  await ensureMistakeStreakColumns(db);
   const rows = await all<{
     exercise_key: string;
     lesson_id: string;
     exercise_json: string;
     wrong_count: number;
+    correct_streak: number;
   }>(
     db,
-    `SELECT exercise_key, lesson_id, exercise_json, wrong_count
+    `SELECT exercise_key, lesson_id, exercise_json, wrong_count, correct_streak
        FROM mistakes WHERE user_id = ?
       ORDER BY last_wrong_at DESC, id DESC LIMIT ?`,
     userId,
@@ -1389,6 +1471,7 @@ export async function getMistakes(
       lessonId: r.lesson_id,
       exerciseJson: r.exercise_json,
       wrongCount: r.wrong_count,
+      correctStreak: r.correct_streak,
     })),
   };
 }
@@ -1404,22 +1487,22 @@ export async function finishReview(
     completedLessonIds(db, userId),
   ]);
   const prevLevel = levelForXp(prog.xp);
-  // Credit only rows this request actually deletes (RETURNING), so a
-  // concurrent review clearing the same mistakes cannot double-credit.
-  const deleteResults = await batch(
+  await ensureMistakeStreakColumns(db);
+  // XP follows rows this request actually advances (armed or
+  // cleared, via RETURNING): a same-day repeat correct advances
+  // nothing and earns nothing, so the book cannot be farmed.
+  const { advanced, cleared } = await creditMistakeCorrects(
     db,
-    deleteMistakeStmts(db, userId, uniqueCorrectKeys),
-  );
-  const cleared = deleteResults.reduce(
-    (sum, r) => sum + r.results.length,
-    0,
+    userId,
+    uniqueCorrectKeys,
+    args.localDate,
   );
 
-  const perfect = cleared >= args.total && args.wrong.length === 0;
-  const correctTotal = cleared + args.retryCorrect;
+  const perfect = advanced >= args.total && args.wrong.length === 0;
+  const correctTotal = advanced + args.retryCorrect;
   const c = roundCountersFor(prog, args, correctTotal);
   const breakdown = {
-    answerXp: cleared * 2 - Math.min(args.drillFirstTryCorrect, cleared),
+    answerXp: advanced * 2 - Math.min(args.drillFirstTryCorrect, advanced),
     comboBonusXp: c.comboBonusXp,
     firstCompletionXp: 0,
     perfectXp: perfect ? 5 : 0,
@@ -1556,8 +1639,9 @@ export async function finishSrsReview(
     dailyAfter >= prog.daily_goal_xp && dailyAfter > 0,
   );
 
+  await ensureMistakeStreakColumns(db);
+  await creditMistakeCorrects(db, userId, uniqueCorrectKeys, args.localDate);
   const writes: D1PreparedStatement[] = [
-    ...deleteMistakeStmts(db, userId, uniqueCorrectKeys),
     ...upsertMistakeStmts(db, userId, args.wrong),
   ];
   const progressStmt = updateProgressStmt(db, userId, {

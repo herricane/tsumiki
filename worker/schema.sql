@@ -123,6 +123,10 @@ CREATE TABLE IF NOT EXISTS mistakes (
   exercise_json TEXT NOT NULL,
   wrong_count INTEGER NOT NULL DEFAULT 1,
   last_wrong_at INTEGER NOT NULL,
+  -- Clear streak: leaves the book after two first-try corrects on
+  -- different local dates; any new wrong answer resets both.
+  correct_streak INTEGER NOT NULL DEFAULT 0,
+  last_correct_date TEXT,
   UNIQUE (user_id, exercise_key)
 );
 CREATE INDEX IF NOT EXISTS idx_mistakes_user_recent

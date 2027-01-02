@@ -3941,7 +3941,7 @@ function ResultView({
         ? "单元小测全对，这个单元拿捏得死死的，すごい！"
         : kind === "daily"
           ? "今日复习全对，旧知识都还牢牢记着，すごい！"
-          : "错题全部一次答对，清得干干净净！"
+          : "错题全部一次答对，すごい！"
     : ratio >= 0.9
       ? "几乎全对，掌握得很扎实。"
       : ratio >= 0.7
@@ -4177,6 +4177,9 @@ function ResultView({
         {remainingMistakes !== undefined && (
           <p className="mt-8 text-base text-[var(--dim)]">
             错题本还剩 {remainingMistakes} 题
+            {kind === "review" && remainingMistakes > 0
+              ? " · 隔天再答对一次就移出"
+              : ""}
           </p>
         )}
       </section>
