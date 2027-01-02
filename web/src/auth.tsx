@@ -253,9 +253,7 @@ function AchievementDemo() {
             <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full"
               style={{
                 background: rankColor(i + 1),
-                boxShadow: i === 8
-                  ? "inset 0 0 0 1.5px var(--on-rank-9)"
-                  : "inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent)",
+                boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${rankColor(i + 1)} 65%, white)`,
               }} />
             <span className={i + 1 === rank ? "font-semibold" : "text-[var(--dim)]"}>
               {name}

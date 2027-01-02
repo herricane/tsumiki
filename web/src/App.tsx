@@ -2006,10 +2006,9 @@ function AchievementsView({
                 background: rankColor(i + 1),
                 // Hairline ring so bright seals （白金/黄金） keep an
                 // edge against the pale ground in light mode.
-                boxShadow:
-                  i === 8
-                    ? "inset 0 0 0 1.5px var(--on-rank-9)"
-                    : "inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent)",
+                // Uniform hairline ring: same thickness for every tier,
+                // a lightened shade of the tier's own color.
+                boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${rankColor(i + 1)} 65%, white)`,
               }}
             />
             <span className={highestRank === i + 1 ? "font-semibold" : "text-[var(--dim)]"}>
