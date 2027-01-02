@@ -14,7 +14,17 @@
 //           enter the queue until completed.
 
 import { z } from "zod";
-import { all, allByIds, first, run, runByIds } from "./db";
+import {
+  all,
+  allByIds,
+  batch,
+  first,
+  IN_CHUNK,
+  placeholders,
+  run,
+  runByIds,
+  stmt,
+} from "./db";
 
 // ---- Level curve: level n starts at 25*(n-1)*(n+2) XP ----
 export function levelForXp(xp: number): number {
@@ -261,21 +271,30 @@ async function ensureProgress(
 }
 
 /** Partial progress update; keys are column names from this file only. */
-async function updateProgress(
+function updateProgressStmt(
   db: D1Database,
   userId: string,
   fields: Record<string, string | number | null>,
-): Promise<void> {
+): D1PreparedStatement | null {
   const keys = Object.keys(fields);
-  if (keys.length === 0) return;
+  if (keys.length === 0) return null;
   const sets = keys.map((k) => `${k} = ?`).join(", ");
-  await run(
+  return stmt(
     db,
     `UPDATE progress SET ${sets}, updated_at = ? WHERE user_id = ?`,
     ...keys.map((k) => fields[k] ?? null),
     Date.now(),
     userId,
   );
+}
+
+async function updateProgress(
+  db: D1Database,
+  userId: string,
+  fields: Record<string, string | number | null>,
+): Promise<void> {
+  const statement = updateProgressStmt(db, userId, fields);
+  if (statement) await statement.run();
 }
 
 // ---- Dates / streak ----
@@ -314,26 +333,21 @@ async function dailyXpFor(
   return row?.xp ?? 0;
 }
 
-async function addDailyXp(
+function dailyXpStmt(
   db: D1Database,
   userId: string,
   date: string,
-  amount: number,
-): Promise<{ before: number; after: number }> {
-  const before = await dailyXpFor(db, userId, date);
-  const after = before + amount;
-  if (amount !== 0) {
-    await run(
-      db,
-      `INSERT INTO daily_xp (user_id, date, xp, updated_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(user_id, date) DO UPDATE SET xp = excluded.xp, updated_at = excluded.updated_at`,
-      userId,
-      date,
-      after,
-      Date.now(),
-    );
-  }
-  return { before, after };
+  after: number,
+): D1PreparedStatement {
+  return stmt(
+    db,
+    `INSERT INTO daily_xp (user_id, date, xp, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id, date) DO UPDATE SET xp = excluded.xp, updated_at = excluded.updated_at`,
+    userId,
+    date,
+    after,
+    Date.now(),
+  );
 }
 
 // ---- Achievements ----
@@ -406,8 +420,19 @@ async function syncAchievements(
   userId: string,
   base: BaseAchievementMetrics,
 ): Promise<AchievementPromotion[]> {
-  const prog = await ensureProgress(db, userId);
-  const mastered = await masteredCounts(db, userId);
+  const [prog, mastered, existing] = await Promise.all([
+    ensureProgress(db, userId),
+    masteredCounts(db, userId),
+    all<{
+      achievement_id: string;
+      rank: number;
+      refresh_count: number;
+    }>(
+      db,
+      "SELECT achievement_id, rank, refresh_count FROM achievements WHERE user_id = ?",
+      userId,
+    ),
+  ]);
   const metrics: AchievementMetrics = {
     ...base,
     listen: prog.listen_correct_total,
@@ -417,15 +442,6 @@ async function syncAchievements(
     early: prog.early_days_total,
     late: prog.late_days_total,
   };
-  const existing = await all<{
-    achievement_id: string;
-    rank: number;
-    refresh_count: number;
-  }>(
-    db,
-    "SELECT achievement_id, rank, refresh_count FROM achievements WHERE user_id = ?",
-    userId,
-  );
   const stored = new Map(
     existing.map((r) => [
       r.achievement_id,
@@ -433,6 +449,7 @@ async function syncAchievements(
     ]),
   );
   const promotions: AchievementPromotion[] = [];
+  const writes: D1PreparedStatement[] = [];
   const now = Date.now();
   for (const id of ACHIEVEMENT_IDS) {
     const { rank, refreshCount } = rankStateForValue(
@@ -446,21 +463,24 @@ async function syncAchievements(
     ) {
       continue;
     }
-    await run(
-      db,
-      `INSERT INTO achievements (user_id, achievement_id, rank, refresh_count, unlocked_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, achievement_id) DO UPDATE
-         SET rank = excluded.rank, refresh_count = excluded.refresh_count, updated_at = excluded.updated_at`,
-      userId,
-      id,
-      rank,
-      refreshCount,
-      now,
-      now,
+    writes.push(
+      stmt(
+        db,
+        `INSERT INTO achievements (user_id, achievement_id, rank, refresh_count, unlocked_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, achievement_id) DO UPDATE
+           SET rank = excluded.rank, refresh_count = excluded.refresh_count, updated_at = excluded.updated_at`,
+        userId,
+        id,
+        rank,
+        refreshCount,
+        now,
+        now,
+      ),
     );
     promotions.push({ id, rank, refreshCount });
   }
+  await batch(db, writes);
   return promotions;
 }
 
@@ -510,21 +530,14 @@ async function claimUnitCelebration(
   userId: string,
   unitId: string,
 ): Promise<boolean> {
-  const existing = await first<{ unit_id: string }>(
+  const inserted = await first<{ unit_id: string }>(
     db,
-    "SELECT unit_id FROM unit_celebrations WHERE user_id = ? AND unit_id = ?",
-    userId,
-    unitId,
-  );
-  if (existing) return false;
-  await run(
-    db,
-    "INSERT OR IGNORE INTO unit_celebrations (user_id, unit_id, celebrated_at) VALUES (?, ?, ?)",
+    "INSERT OR IGNORE INTO unit_celebrations (user_id, unit_id, celebrated_at) VALUES (?, ?, ?) RETURNING unit_id",
     userId,
     unitId,
     Date.now(),
   );
-  return true;
+  return inserted !== null;
 }
 
 async function completedLessonIds(
@@ -610,28 +623,43 @@ async function masteredCounts(
   return { words, kanji: kanji.size };
 }
 
-async function knowledgeSummaryFor(
+/** Remaining-mistake count + knowledge summaries in parallel, with
+ *  one KP-rows query serving both the global and unit summaries. */
+async function settleTail(
   db: D1Database,
   userId: string,
   localDate: string,
-  lessonIds?: string[],
-): Promise<KnowledgeSummary> {
-  const rows = await all<{ lesson_id: string; stage: number; due_date: string }>(
-    db,
-    "SELECT lesson_id, stage, due_date FROM knowledge_points WHERE user_id = ?",
-    userId,
-  );
-  return summarizeKnowledge(rows, localDate, lessonIds);
+  unitLessonIds?: string[],
+): Promise<{
+  remainingMistakes: number;
+  knowledge: KnowledgeSummary;
+  unitKnowledge: KnowledgeSummary | null;
+}> {
+  const [remaining, rows] = await Promise.all([
+    remainingMistakes(db, userId),
+    all<{ lesson_id: string; stage: number; due_date: string }>(
+      db,
+      "SELECT lesson_id, stage, due_date FROM knowledge_points WHERE user_id = ?",
+      userId,
+    ),
+  ]);
+  return {
+    remainingMistakes: remaining,
+    knowledge: summarizeKnowledge(rows, localDate),
+    unitKnowledge: unitLessonIds
+      ? summarizeKnowledge(rows, localDate, unitLessonIds)
+      : null,
+  };
 }
 
-async function insertKp(
+function insertKpStmt(
   db: D1Database,
   userId: string,
   item: CatalogItem,
   dueDate: string,
-): Promise<void> {
+): D1PreparedStatement {
   const now = Date.now();
-  await run(
+  return stmt(
     db,
     `INSERT OR IGNORE INTO knowledge_points
        (user_id, kp_id, lesson_id, kind, label, stage, interval_days, due_date, introduced_at, updated_at)
@@ -713,12 +741,14 @@ async function syncKnowledgeCatalog(
   const existingIds = new Set(existing.map((r) => r.kp_id));
   const catalogIds = new Set(catalog.map((c) => c.kpId));
 
+  const seedWrites: D1PreparedStatement[] = [];
   for (const item of catalog) {
     if (existingIds.has(item.kpId)) continue;
     const offset = batchOffset.get(item.lessonId);
     if (offset === undefined) continue;
-    await insertKp(db, userId, item, shiftDate(localDate, offset));
+    seedWrites.push(insertKpStmt(db, userId, item, shiftDate(localDate, offset)));
   }
+  await batch(db, seedWrites);
   // Retire/restore only from the current content catalog (hash
   // pinned in wrangler vars, updated with each content release).
   // An old cached bundle syncing a stale catalog inserts what it
@@ -765,11 +795,13 @@ async function introduceLessonKps(
     lessonKps.map((k) => k.kpId),
   );
   const existingIds = new Set(existing.map((r) => r.kp_id));
+  const writes: D1PreparedStatement[] = [];
   for (const item of lessonKps) {
     if (existingIds.has(item.kpId)) continue;
-    await insertKp(db, userId, item, shiftDate(localDate, 1));
+    writes.push(insertKpStmt(db, userId, item, shiftDate(localDate, 1)));
     fresh.add(item.kpId);
   }
+  await batch(db, writes);
   return fresh;
 }
 
@@ -802,6 +834,7 @@ async function applyKpOutcomes(
   );
   const now = Date.now();
   let reviewCorrect = 0;
+  const writes: D1PreparedStatement[] = [];
   for (const row of rows) {
     const outcome = byKp.get(row.kp_id);
     if (!outcome) continue;
@@ -818,35 +851,38 @@ async function applyKpOutcomes(
       stage = fresh ? 0 : Math.max(0, row.stage - 2);
       dueDate = localDate;
     }
-    await run(
-      db,
-      `UPDATE knowledge_points
-         SET stage = ?, interval_days = ?, due_date = ?,
-             correct_count = ?, wrong_count = ?,
-             last_reviewed_at = ?, updated_at = ?
-       WHERE user_id = ? AND kp_id = ?`,
-      stage,
-      SRS_INTERVALS[stage] ?? 1,
-      dueDate,
-      row.correct_count + (outcome.correct ? 1 : 0),
-      row.wrong_count + (outcome.correct ? 0 : 1),
-      now,
-      now,
-      userId,
-      row.kp_id,
+    writes.push(
+      stmt(
+        db,
+        `UPDATE knowledge_points
+           SET stage = ?, interval_days = ?, due_date = ?,
+               correct_count = ?, wrong_count = ?,
+               last_reviewed_at = ?, updated_at = ?
+         WHERE user_id = ? AND kp_id = ?`,
+        stage,
+        SRS_INTERVALS[stage] ?? 1,
+        dueDate,
+        row.correct_count + (outcome.correct ? 1 : 0),
+        row.wrong_count + (outcome.correct ? 0 : 1),
+        now,
+        now,
+        userId,
+        row.kp_id,
+      ),
     );
   }
+  await batch(db, writes);
   return reviewCorrect;
 }
 
-async function upsertMistakes(
+function upsertMistakeStmts(
   db: D1Database,
   userId: string,
   items: MistakeInput[],
-): Promise<void> {
+): D1PreparedStatement[] {
   const now = Date.now();
-  for (const item of items) {
-    await run(
+  return items.map((item) =>
+    stmt(
       db,
       `INSERT INTO mistakes (user_id, exercise_key, lesson_id, exercise_json, wrong_count, last_wrong_at)
        VALUES (?, ?, ?, ?, 1, ?)
@@ -860,8 +896,28 @@ async function upsertMistakes(
       item.lessonId,
       item.exerciseJson,
       now,
+    ),
+  );
+}
+
+function deleteMistakeStmts(
+  db: D1Database,
+  userId: string,
+  keys: string[],
+): D1PreparedStatement[] {
+  const out: D1PreparedStatement[] = [];
+  for (let i = 0; i < keys.length; i += IN_CHUNK) {
+    const chunk = keys.slice(i, i + IN_CHUNK);
+    out.push(
+      stmt(
+        db,
+        `DELETE FROM mistakes WHERE user_id = ? AND exercise_key IN (${placeholders(chunk.length)}) RETURNING exercise_key`,
+        userId,
+        ...chunk,
+      ),
     );
   }
+  return out;
 }
 
 async function remainingMistakes(
@@ -1077,19 +1133,25 @@ export async function completeLesson(
   userId: string,
   args: z.infer<typeof completeLessonRequest>,
 ): Promise<SettleResult> {
-  const prog = await ensureProgress(db, userId);
+  // Independent reads in parallel; writes below go out as D1 batches.
+  // Settlement used to await ~50-80 serial queries (one per KP,
+  // mistake, achievement...), which took seconds over D1 round trips.
+  const [prog, existing, completedBefore] = await Promise.all([
+      ensureProgress(db, userId),
+      first<{
+        status: string;
+        best_score: number;
+        best_total: number;
+        attempts: number;
+      }>(
+        db,
+        "SELECT * FROM lesson_status WHERE user_id = ? AND lesson_id = ?",
+        userId,
+        args.lessonId,
+      ),
+      completedLessonIds(db, userId),
+    ]);
   const prevLevel = levelForXp(prog.xp);
-  const existing = await first<{
-    status: string;
-    best_score: number;
-    best_total: number;
-    attempts: number;
-  }>(
-    db,
-    "SELECT * FROM lesson_status WHERE user_id = ? AND lesson_id = ?",
-    userId,
-    args.lessonId,
-  );
   const firstCompletion = existing?.status !== "completed";
   const repeatCompletion = !firstCompletion;
   const perfect = args.firstTryCorrect >= args.total;
@@ -1133,7 +1195,32 @@ export async function completeLesson(
   );
   const srsReviewTotal = prog.srs_review_total + reviewCorrect;
 
-  await updateProgress(db, userId, {
+  // Read daily XP immediately before the write batch (not in the
+  // initial parallel reads) so a concurrent settle's increment is
+  // not overwritten by a stale absolute total.
+  const dailyBefore = await dailyXpFor(db, userId, args.localDate);
+  const dailyAfter = dailyBefore + xpEarned;
+  const dailyGoalJustReached =
+    dailyBefore < prog.daily_goal_xp && dailyAfter >= prog.daily_goal_xp;
+  const goalCounters = dailyGoalDayCounters(
+    prog,
+    args.localDate,
+    dailyAfter >= prog.daily_goal_xp && dailyAfter > 0,
+  );
+  const completed = new Set(completedBefore);
+  completed.add(args.lessonId);
+  const unitCompleted =
+    args.unitId !== undefined &&
+    args.unitLessonIds !== undefined &&
+    unitIsComplete(args.unitLessonIds, completed);
+
+  const score = correctTotal;
+  const bestScore = Math.max(existing?.best_score ?? 0, score);
+  const bestTotal =
+    bestScore === score ? args.total : (existing?.best_total ?? args.total);
+
+  const writes: D1PreparedStatement[] = [];
+  const progressStmt = updateProgressStmt(db, userId, {
     xp: newXp,
     streak: c.streakInfo.streak,
     last_study_date: c.streakInfo.lastStudyDate,
@@ -1146,68 +1233,62 @@ export async function completeLesson(
     listen_correct_total: c.listenCorrectTotal,
     speak_total: c.speakTotal,
     ...c.habitCounters,
+    ...(goalCounters.daily_goal_days_total !== prog.daily_goal_days_total
+      ? goalCounters
+      : {}),
   });
-
-  const score = correctTotal;
-  const bestScore = Math.max(existing?.best_score ?? 0, score);
-  const bestTotal =
-    bestScore === score ? args.total : (existing?.best_total ?? args.total);
-  await run(
-    db,
-    `INSERT INTO lesson_status (user_id, lesson_id, status, best_score, best_total, attempts, updated_at)
-     VALUES (?, ?, 'completed', ?, ?, 1, ?)
-     ON CONFLICT(user_id, lesson_id) DO UPDATE
-       SET status = 'completed', best_score = excluded.best_score,
-           best_total = excluded.best_total,
-           attempts = lesson_status.attempts + 1,
-           updated_at = excluded.updated_at`,
-    userId,
-    args.lessonId,
-    bestScore,
-    bestTotal,
-    Date.now(),
+  if (progressStmt) writes.push(progressStmt);
+  writes.push(
+    stmt(
+      db,
+      `INSERT INTO lesson_status (user_id, lesson_id, status, best_score, best_total, attempts, updated_at)
+       VALUES (?, ?, 'completed', ?, ?, 1, ?)
+       ON CONFLICT(user_id, lesson_id) DO UPDATE
+         SET status = 'completed', best_score = excluded.best_score,
+             best_total = excluded.best_total,
+             attempts = lesson_status.attempts + 1,
+             updated_at = excluded.updated_at`,
+      userId,
+      args.lessonId,
+      bestScore,
+      bestTotal,
+      Date.now(),
+    ),
+    ...upsertMistakeStmts(db, userId, args.mistakes),
   );
-
-  await upsertMistakes(db, userId, args.mistakes);
-  const daily = await addDailyXp(db, userId, args.localDate, xpEarned);
-  const dailyGoalJustReached =
-    daily.before < prog.daily_goal_xp && daily.after >= prog.daily_goal_xp;
-
-  const completed = await completedLessonIds(db, userId);
-  const unitCompleted =
-    args.unitId !== undefined &&
-    args.unitLessonIds !== undefined &&
-    unitIsComplete(args.unitLessonIds, completed);
+  if (xpEarned !== 0) {
+    writes.push(dailyXpStmt(db, userId, args.localDate, dailyAfter));
+  }
+  await batch(db, writes);
+  // Claim after the lesson write, based on the actual insert, so two
+  // concurrent completions cannot both report a fresh celebration.
+  // (If a concurrent settle finished the unit's other last lesson,
+  // getState's claim path still surfaces the celebration at home.)
   const newlyCompletedUnit =
     unitCompleted && args.unitId !== undefined
       ? await claimUnitCelebration(db, userId, args.unitId)
       : false;
 
-  const goalCounters = dailyGoalDayCounters(
-    prog,
-    args.localDate,
-    daily.after >= prog.daily_goal_xp && daily.after > 0,
-  );
-  if (goalCounters.daily_goal_days_total !== prog.daily_goal_days_total) {
-    await updateProgress(db, userId, { ...goalCounters });
-  }
   const completedUnits = args.units
     ? args.units.filter((u) => unitIsComplete(u.lessonIds, completed)).length
     : unitCompleted
       ? 1
       : 0;
-  const newAchievements = await syncAchievements(db, userId, {
-    combo: c.bestCombo,
-    streak: c.bestStreak,
-    xp: newXp,
-    lessons: completed.size,
-    perfect: perfectTotal,
-    units: completedUnits,
-    mistakes: prog.reviewed_mistakes_total,
-    srs: srsReviewTotal,
-    writing: c.writingPracticeTotal,
-    dailyGoalDays: goalCounters.daily_goal_days_total,
-  });
+  const [newAchievements, tail] = await Promise.all([
+    syncAchievements(db, userId, {
+      combo: c.bestCombo,
+      streak: c.bestStreak,
+      xp: newXp,
+      lessons: completed.size,
+      perfect: perfectTotal,
+      units: completedUnits,
+      mistakes: prog.reviewed_mistakes_total,
+      srs: srsReviewTotal,
+      writing: c.writingPracticeTotal,
+      dailyGoalDays: goalCounters.daily_goal_days_total,
+    }),
+    settleTail(db, userId, args.localDate, args.unitLessonIds),
+  ]);
 
   const level = levelForXp(newXp);
   return {
@@ -1221,18 +1302,14 @@ export async function completeLesson(
     repeatCompletion,
     perfect,
     maxCombo: c.maxCombo,
-    dailyXp: daily.after,
+    dailyXp: dailyAfter,
     dailyGoalXp: prog.daily_goal_xp,
     dailyGoalJustReached,
     newAchievements,
     unitId: args.unitId ?? null,
     unitCompleted,
     newlyCompletedUnit,
-    remainingMistakes: await remainingMistakes(db, userId),
-    knowledge: await knowledgeSummaryFor(db, userId, args.localDate),
-    unitKnowledge: args.unitLessonIds
-      ? await knowledgeSummaryFor(db, userId, args.localDate, args.unitLessonIds)
-      : null,
+    ...tail,
   };
 }
 
@@ -1321,27 +1398,22 @@ export async function finishReview(
   userId: string,
   args: z.infer<typeof finishReviewRequest>,
 ): Promise<SettleResult> {
-  const prog = await ensureProgress(db, userId);
-  const prevLevel = levelForXp(prog.xp);
-
   const uniqueCorrectKeys = [...new Set(args.correctKeys)];
-  let cleared = 0;
-  if (uniqueCorrectKeys.length > 0) {
-    const present = await allByIds<{ exercise_key: string }>(
-      db,
-      "SELECT exercise_key FROM mistakes WHERE user_id = ? AND exercise_key IN ({IN})",
-      [userId],
-      uniqueCorrectKeys,
-    );
-    cleared = present.length;
-    await runByIds(
-      db,
-      "DELETE FROM mistakes WHERE user_id = ? AND exercise_key IN ({IN})",
-      [userId],
-      uniqueCorrectKeys,
-    );
-  }
-  await upsertMistakes(db, userId, args.wrong);
+  const [prog, completed] = await Promise.all([
+    ensureProgress(db, userId),
+    completedLessonIds(db, userId),
+  ]);
+  const prevLevel = levelForXp(prog.xp);
+  // Credit only rows this request actually deletes (RETURNING), so a
+  // concurrent review clearing the same mistakes cannot double-credit.
+  const deleteResults = await batch(
+    db,
+    deleteMistakeStmts(db, userId, uniqueCorrectKeys),
+  );
+  const cleared = deleteResults.reduce(
+    (sum, r) => sum + r.results.length,
+    0,
+  );
 
   const perfect = cleared >= args.total && args.wrong.length === 0;
   const correctTotal = cleared + args.retryCorrect;
@@ -1364,7 +1436,20 @@ export async function finishReview(
   );
   const srsReviewTotal = prog.srs_review_total + reviewCorrect;
 
-  await updateProgress(db, userId, {
+  const dailyBefore = await dailyXpFor(db, userId, args.localDate);
+  const dailyAfter = dailyBefore + xpEarned;
+  const dailyGoalJustReached =
+    dailyBefore < prog.daily_goal_xp && dailyAfter >= prog.daily_goal_xp;
+  const goalCounters = dailyGoalDayCounters(
+    prog,
+    args.localDate,
+    dailyAfter >= prog.daily_goal_xp && dailyAfter > 0,
+  );
+
+  const writes: D1PreparedStatement[] = [
+    ...upsertMistakeStmts(db, userId, args.wrong),
+  ];
+  const progressStmt = updateProgressStmt(db, userId, {
     xp: newXp,
     streak: c.streakInfo.streak,
     last_study_date: c.streakInfo.lastStudyDate,
@@ -1378,32 +1463,31 @@ export async function finishReview(
     listen_correct_total: c.listenCorrectTotal,
     speak_total: c.speakTotal,
     ...c.habitCounters,
+    ...(goalCounters.daily_goal_days_total !== prog.daily_goal_days_total
+      ? goalCounters
+      : {}),
   });
-
-  const daily = await addDailyXp(db, userId, args.localDate, xpEarned);
-  const dailyGoalJustReached =
-    daily.before < prog.daily_goal_xp && daily.after >= prog.daily_goal_xp;
-  const goalCounters = dailyGoalDayCounters(
-    prog,
-    args.localDate,
-    daily.after >= prog.daily_goal_xp && daily.after > 0,
-  );
-  if (goalCounters.daily_goal_days_total !== prog.daily_goal_days_total) {
-    await updateProgress(db, userId, { ...goalCounters });
+  if (progressStmt) writes.push(progressStmt);
+  if (xpEarned !== 0) {
+    writes.push(dailyXpStmt(db, userId, args.localDate, dailyAfter));
   }
-  const completed = await completedLessonIds(db, userId);
-  const newAchievements = await syncAchievements(db, userId, {
-    combo: c.bestCombo,
-    streak: c.bestStreak,
-    xp: newXp,
-    lessons: completed.size,
-    perfect: perfectTotal,
-    units: 0,
-    mistakes: reviewedMistakesTotal,
-    srs: srsReviewTotal,
-    writing: c.writingPracticeTotal,
-    dailyGoalDays: goalCounters.daily_goal_days_total,
-  });
+  await batch(db, writes);
+
+  const [newAchievements, tail] = await Promise.all([
+    syncAchievements(db, userId, {
+      combo: c.bestCombo,
+      streak: c.bestStreak,
+      xp: newXp,
+      lessons: completed.size,
+      perfect: perfectTotal,
+      units: 0,
+      mistakes: reviewedMistakesTotal,
+      srs: srsReviewTotal,
+      writing: c.writingPracticeTotal,
+      dailyGoalDays: goalCounters.daily_goal_days_total,
+    }),
+    settleTail(db, userId, args.localDate),
+  ]);
 
   const level = levelForXp(newXp);
   return {
@@ -1417,16 +1501,14 @@ export async function finishReview(
     repeatCompletion: false,
     perfect,
     maxCombo: c.maxCombo,
-    dailyXp: daily.after,
+    dailyXp: dailyAfter,
     dailyGoalXp: prog.daily_goal_xp,
     dailyGoalJustReached,
     newAchievements,
     unitId: null,
     unitCompleted: false,
     newlyCompletedUnit: false,
-    remainingMistakes: await remainingMistakes(db, userId),
-    knowledge: await knowledgeSummaryFor(db, userId, args.localDate),
-    unitKnowledge: null,
+    ...tail,
   };
 }
 
@@ -1435,21 +1517,14 @@ export async function finishSrsReview(
   userId: string,
   args: z.infer<typeof finishSrsReviewRequest>,
 ): Promise<SettleResult> {
-  const prog = await ensureProgress(db, userId);
+  const [prog, completed] = await Promise.all([
+    ensureProgress(db, userId),
+    completedLessonIds(db, userId),
+  ]);
   const prevLevel = levelForXp(prog.xp);
   const firstTryCorrect = Math.min(args.firstTryCorrect, args.total);
   const perfect = firstTryCorrect >= args.total && args.wrong.length === 0;
-
   const uniqueCorrectKeys = [...new Set(args.correctKeys)];
-  if (uniqueCorrectKeys.length > 0) {
-    await runByIds(
-      db,
-      "DELETE FROM mistakes WHERE user_id = ? AND exercise_key IN ({IN})",
-      [userId],
-      uniqueCorrectKeys,
-    );
-  }
-  await upsertMistakes(db, userId, args.wrong);
 
   const reviewCorrect = await applyKpOutcomes(
     db,
@@ -1471,7 +1546,21 @@ export async function finishSrsReview(
   const newXp = prog.xp + xpEarned;
   const perfectTotal = prog.perfect_total + (perfect ? 1 : 0);
 
-  await updateProgress(db, userId, {
+  const dailyBefore = await dailyXpFor(db, userId, args.localDate);
+  const dailyAfter = dailyBefore + xpEarned;
+  const dailyGoalJustReached =
+    dailyBefore < prog.daily_goal_xp && dailyAfter >= prog.daily_goal_xp;
+  const goalCounters = dailyGoalDayCounters(
+    prog,
+    args.localDate,
+    dailyAfter >= prog.daily_goal_xp && dailyAfter > 0,
+  );
+
+  const writes: D1PreparedStatement[] = [
+    ...deleteMistakeStmts(db, userId, uniqueCorrectKeys),
+    ...upsertMistakeStmts(db, userId, args.wrong),
+  ];
+  const progressStmt = updateProgressStmt(db, userId, {
     xp: newXp,
     streak: c.streakInfo.streak,
     last_study_date: c.streakInfo.lastStudyDate,
@@ -1484,66 +1573,61 @@ export async function finishSrsReview(
     listen_correct_total: c.listenCorrectTotal,
     speak_total: c.speakTotal,
     ...c.habitCounters,
+    ...(goalCounters.daily_goal_days_total !== prog.daily_goal_days_total
+      ? goalCounters
+      : {}),
   });
-
+  if (progressStmt) writes.push(progressStmt);
   if (args.kind === "unit" && args.unitId) {
-    const existing = await first<{
-      best_score: number;
-      best_total: number;
-      attempts: number;
-    }>(
-      db,
-      "SELECT * FROM unit_tests WHERE user_id = ? AND unit_id = ?",
-      userId,
-      args.unitId,
-    );
-    const better =
-      !existing ||
-      firstTryCorrect / args.total >
-        existing.best_score / Math.max(1, existing.best_total);
-    await run(
-      db,
-      `INSERT INTO unit_tests (user_id, unit_id, best_score, best_total, attempts, last_score, last_total, updated_at)
-       VALUES (?, ?, ?, ?, 1, ?, ?, ?)
-       ON CONFLICT(user_id, unit_id) DO UPDATE
-         SET best_score = excluded.best_score, best_total = excluded.best_total,
-             attempts = unit_tests.attempts + 1,
-             last_score = excluded.last_score, last_total = excluded.last_total,
-             updated_at = excluded.updated_at`,
-      userId,
-      args.unitId,
-      better ? firstTryCorrect : (existing?.best_score ?? firstTryCorrect),
-      better ? args.total : (existing?.best_total ?? args.total),
-      firstTryCorrect,
-      args.total,
-      Date.now(),
+    // Best-score comparison inside the upsert, so a concurrent better
+    // attempt committed during this settle is never overwritten.
+    writes.push(
+      stmt(
+        db,
+        `INSERT INTO unit_tests (user_id, unit_id, best_score, best_total, attempts, last_score, last_total, updated_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+         ON CONFLICT(user_id, unit_id) DO UPDATE
+           SET best_score = CASE
+                 WHEN excluded.best_score * 1.0 / excluded.best_total
+                      > unit_tests.best_score * 1.0 / MAX(1, unit_tests.best_total)
+                 THEN excluded.best_score ELSE unit_tests.best_score END,
+               best_total = CASE
+                 WHEN excluded.best_score * 1.0 / excluded.best_total
+                      > unit_tests.best_score * 1.0 / MAX(1, unit_tests.best_total)
+                 THEN excluded.best_total ELSE unit_tests.best_total END,
+               attempts = unit_tests.attempts + 1,
+               last_score = excluded.last_score, last_total = excluded.last_total,
+               updated_at = excluded.updated_at`,
+        userId,
+        args.unitId,
+        firstTryCorrect,
+        args.total,
+        firstTryCorrect,
+        args.total,
+        Date.now(),
+      ),
     );
   }
+  if (xpEarned !== 0) {
+    writes.push(dailyXpStmt(db, userId, args.localDate, dailyAfter));
+  }
+  await batch(db, writes);
 
-  const daily = await addDailyXp(db, userId, args.localDate, xpEarned);
-  const dailyGoalJustReached =
-    daily.before < prog.daily_goal_xp && daily.after >= prog.daily_goal_xp;
-  const goalCounters = dailyGoalDayCounters(
-    prog,
-    args.localDate,
-    daily.after >= prog.daily_goal_xp && daily.after > 0,
-  );
-  if (goalCounters.daily_goal_days_total !== prog.daily_goal_days_total) {
-    await updateProgress(db, userId, { ...goalCounters });
-  }
-  const completed = await completedLessonIds(db, userId);
-  const newAchievements = await syncAchievements(db, userId, {
-    combo: c.bestCombo,
-    streak: c.bestStreak,
-    xp: newXp,
-    lessons: completed.size,
-    perfect: perfectTotal,
-    units: 0,
-    mistakes: prog.reviewed_mistakes_total,
-    srs: srsReviewTotal,
-    writing: c.writingPracticeTotal,
-    dailyGoalDays: goalCounters.daily_goal_days_total,
-  });
+  const [newAchievements, tail] = await Promise.all([
+    syncAchievements(db, userId, {
+      combo: c.bestCombo,
+      streak: c.bestStreak,
+      xp: newXp,
+      lessons: completed.size,
+      perfect: perfectTotal,
+      units: 0,
+      mistakes: prog.reviewed_mistakes_total,
+      srs: srsReviewTotal,
+      writing: c.writingPracticeTotal,
+      dailyGoalDays: goalCounters.daily_goal_days_total,
+    }),
+    settleTail(db, userId, args.localDate, args.unitLessonIds),
+  ]);
 
   const level = levelForXp(newXp);
   return {
@@ -1557,18 +1641,14 @@ export async function finishSrsReview(
     repeatCompletion: false,
     perfect,
     maxCombo: c.maxCombo,
-    dailyXp: daily.after,
+    dailyXp: dailyAfter,
     dailyGoalXp: prog.daily_goal_xp,
     dailyGoalJustReached,
     newAchievements,
     unitId: args.unitId ?? null,
     unitCompleted: false,
     newlyCompletedUnit: false,
-    remainingMistakes: await remainingMistakes(db, userId),
-    knowledge: await knowledgeSummaryFor(db, userId, args.localDate),
-    unitKnowledge: args.unitLessonIds
-      ? await knowledgeSummaryFor(db, userId, args.localDate, args.unitLessonIds)
-      : null,
+    ...tail,
   };
 }
 

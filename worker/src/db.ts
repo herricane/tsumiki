@@ -35,6 +35,33 @@ export async function run(
     .run();
 }
 
+/** A bound statement ready for `batch`. */
+export function stmt(
+  db: D1Database,
+  sql: string,
+  ...params: unknown[]
+): D1PreparedStatement {
+  return db.prepare(sql).bind(...params);
+}
+
+/**
+ * Execute many writes in one D1 round trip (db.batch runs them
+ * sequentially server-side inside a transaction). Settlement used to
+ * await each write in turn — dozens of serial round trips at
+ * 30-100ms each made "正在保存进度" take seconds. Chunked at 50
+ * statements per batch to stay well inside D1 limits.
+ */
+export async function batch(
+  db: D1Database,
+  statements: D1PreparedStatement[],
+): Promise<D1Result[]> {
+  const out: D1Result[] = [];
+  for (let i = 0; i < statements.length; i += 50) {
+    out.push(...(await db.batch(statements.slice(i, i + 50))));
+  }
+  return out;
+}
+
 /** "?, ?, ?" for IN (...) lists. Callers guarantee a non-empty list. */
 export function placeholders(count: number): string {
   return Array.from({ length: count }, () => "?").join(", ");
