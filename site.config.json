@@ -1,0 +1,22 @@
+{
+  "siteName": "積み木 Tsumiki",
+  "siteNameShort": "Tsumiki",
+  "brandGlyph": "積み木",
+  "targetLanguage": "ja",
+  "targetLanguageName": "日语",
+  "uiLanguage": "zh-CN",
+  "productionOrigin": "https://tsumiki.top",
+  "issuesUrl": "https://github.com/herricane/tsumiki/issues",
+  "storagePrefix": "tsumiki:",
+  "description": "Tsumiki 積み木：为中文母语者做的互动式日语学习。五十音到 N5，听说读写全覆盖，音调标注、汉字警示、间隔复习、段位成就。没有能量限制，没有广告。",
+  "ogTitle": "Tsumiki · 積み木 — 像搭积木一样学日语",
+  "ogDescription": "五十音到 N5 的互动课程：听说读写、音调标注、间隔复习、九段位成就。无能量限制，无广告。",
+  "title": "Tsumiki · 積み木 — 日语学习",
+  "features": {
+    "kana": true,
+    "strokeWriting": true,
+    "pitchAccent": true,
+    "falseFriendWarnings": true,
+    "kanaKeyboard": true
+  }
+}

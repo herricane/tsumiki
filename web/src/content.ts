@@ -7,6 +7,7 @@
 // schema drops in without UI changes.
 
 import contentJson from "./content.json";
+import { FEATURES, kindEnabled } from "./site-config";
 
 export interface NewWord {
   word: string;
@@ -115,8 +116,8 @@ function normalizeLesson(raw: Record<string, unknown>): Lesson {
       pitchAccent:
         typeof r.pitch_accent === "number" ? r.pitch_accent : null,
       pitchType: str(r.pitch_type),
-      pitchPattern: str(r.pitch_pattern),
-      warningZh: str(r.warning_zh),
+      pitchPattern: FEATURES.pitchAccent ? str(r.pitch_pattern) : "",
+      warningZh: FEATURES.falseFriendWarnings ? str(r.warning_zh) : "",
       readingType: str(r.reading_type),
     });
   }
@@ -157,12 +158,18 @@ function normalizeLesson(raw: Record<string, unknown>): Lesson {
     };
   }
 
-  const exercises = (Array.isArray(raw.exercises) ? raw.exercises : []).map(rec);
+  // Feature-gated kinds (kana/writing/listen_type) drop out when the
+  // language pack disables them; the validator blocks shipping a pack
+  // whose lessons would be left empty (foundation plan 3.3).
+  const exercises = (Array.isArray(raw.exercises) ? raw.exercises : [])
+    .map(rec)
+    .filter((e) => kindEnabled(str(e.type)));
 
   // Per-lesson writing list (every kana/kanji introduced), practiced from
   // the lesson page with stroke animation + tracing.
   const writingChars: WritingChar[] = [];
-  const rawWriting = Array.isArray(raw.writing) ? raw.writing : [];
+  const rawWriting =
+    FEATURES.strokeWriting && Array.isArray(raw.writing) ? raw.writing : [];
   for (const w of rawWriting) {
     const r = rec(w);
     const char = str(r.character) || str(r.char) || str(r.kana);

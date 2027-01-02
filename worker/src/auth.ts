@@ -739,7 +739,7 @@ export async function logoutAll(env: Env, user: AuthedUser): Promise<{ ok: true 
 // unconfigured. The lookup/token/mail work runs in waitUntil so
 // response timing cannot reveal account existence either. Tokens
 // are 32 random bytes, stored as HMAC hashes, single use, 30 min.
-function resetLinkOrigin(env: Env, request: Request): string {
+function resetLinkOrigin(env: Env, request: Request): string | null {
   if (env.APP_ORIGIN) return env.APP_ORIGIN.replace(/\/$/, "");
   const url = new URL(request.url);
   // Local development mails link back to the dev server; every
@@ -749,7 +749,11 @@ function resetLinkOrigin(env: Env, request: Request): string {
   if (url.hostname === "localhost" || url.hostname === "127.0.0.1") {
     return url.origin;
   }
-  return "https://tsumiki.top";
+  // No fallback at all (foundation plan 3.1, GPT Sol review): a fork
+  // that forgets APP_ORIGIN must not mail reset tokens to a
+  // request-influenced origin. Caller skips sending; response stays
+  // neutral.
+  return null;
 }
 
 async function sendResetMail(env: Env, email: string, link: string): Promise<boolean> {
@@ -757,7 +761,7 @@ async function sendResetMail(env: Env, email: string, link: string): Promise<boo
   const text = [
     "你好，",
     "",
-    "我们收到了重置積み木 Tsumiki 账号密码的请求。点击下面的链接设置新密码：",
+    `我们收到了重置${env.APP_NAME ?? "Tsumiki"} 账号密码的请求。点击下面的链接设置新密码：`,
     "",
     link,
     "",
@@ -765,16 +769,16 @@ async function sendResetMail(env: Env, email: string, link: string): Promise<boo
     "",
     "如果这不是你本人的操作，请忽略这封邮件，你的密码不会被修改。",
     "",
-    "積み木 Tsumiki",
+    `${env.APP_NAME ?? "Tsumiki"}`,
   ].join("\n");
   const html = [
     "<p>你好，</p>",
-    "<p>我们收到了重置積み木 Tsumiki 账号密码的请求。点击下面的链接设置新密码：</p>",
+    `<p>我们收到了重置${env.APP_NAME ?? "Tsumiki"} 账号密码的请求。点击下面的链接设置新密码：</p>`,
     `<p><a href="${link}">重置密码</a></p>`,
     `<p style="color:#666;font-size:13px">${link}</p>`,
     "<p>链接 30 分钟内有效，且只能使用一次。重置成功后，你在所有设备上的登录都会失效，需要用新密码重新登录。</p>",
     "<p>如果这不是你本人的操作，请忽略这封邮件，你的密码不会被修改。</p>",
-    "<p>積み木 Tsumiki</p>",
+    `<p>${env.APP_NAME ?? "Tsumiki"}</p>`,
   ].join("\n");
   const res = await fetch(`${base}/emails`, {
     method: "POST",
@@ -784,9 +788,9 @@ async function sendResetMail(env: Env, email: string, link: string): Promise<boo
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      from: env.RESET_FROM ?? "積み木 Tsumiki <no-reply@tsumiki.top>",
+      from: env.RESET_FROM ?? `${env.APP_NAME ?? "Tsumiki"} <no-reply@${new URL(link).hostname}>`,
       to: [email],
-      subject: "重置你的 Tsumiki 密码",
+      subject: `重置你的 ${env.APP_SHORT_NAME ?? env.APP_NAME ?? "Tsumiki"} 密码`,
       text,
       html,
     }),

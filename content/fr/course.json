@@ -1,0 +1,35 @@
+{
+  "meta": { "title": "法语入门 · 示例包", "version": "0.1.0", "language": "fr", "ui_language": "zh-CN", "schemaVersion": 1,
+    "source_attribution": "示例课程数据（自备来源后替换署名）。" },
+  "units": [{
+    "id": "fr-u1", "title": "问候与自我介绍",
+    "lessons": [
+      { "id": "fr-01", "title": "你好", "type": "lesson", "intro": "法语最基本的问候。",
+        "can_do": "能用法语打招呼并自我介绍。",
+        "dialogue": [{ "speaker": "A", "ja": "Bonjour !", "reading": "", "zh": "你好！" }],
+        "romaji_level": "none", "practice_words": [],
+        "new_words": [
+          { "word": "bonjour", "reading": "", "romaji": "", "meaning_zh": "你好（白天）" },
+          { "word": "merci", "reading": "", "romaji": "", "meaning_zh": "谢谢" }
+        ],
+        "grammar": null, "writing": [],
+        "exercises": [
+          { "id": "fr-01-ex01", "type": "choice_zh", "prompt": "bonjour", "options": ["你好", "再见", "谢谢", "请"], "answer": "你好" },
+          { "id": "fr-01-ex02", "type": "choice_ja", "prompt": "谢谢", "options": ["bonjour", "merci", "oui", "non"], "answer": "merci" },
+          { "id": "fr-01-ex03", "type": "listen_choice", "audio_text": "merci", "options": ["谢谢", "你好", "是", "不"], "answer": "谢谢" },
+          { "id": "fr-01-ex04", "type": "build_sentence", "prompt": "拼出：你好，谢谢", "tokens": ["Bonjour", "merci"], "answer": "Bonjour merci" }
+        ] },
+      { "id": "fr-02", "title": "是与不是", "type": "lesson", "intro": "oui 与 non。",
+        "can_do": "能回答是与不是。", "dialogue": [], "romaji_level": "none", "practice_words": [],
+        "new_words": [
+          { "word": "oui", "reading": "", "romaji": "", "meaning_zh": "是" },
+          { "word": "non", "reading": "", "romaji": "", "meaning_zh": "不" }
+        ],
+        "grammar": null, "writing": [],
+        "exercises": [
+          { "id": "fr-02-ex01", "type": "choice_zh", "prompt": "oui", "options": ["是", "不", "谢谢", "你好"], "answer": "是" },
+          { "id": "fr-02-ex02", "type": "speak", "prompt": "跟读：oui", "audio_text": "oui", "answer": "oui" }
+        ] }
+    ]
+  }]
+}

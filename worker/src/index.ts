@@ -165,7 +165,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext): Pro
 
   try {
     if (path === "/api/health" && method === "GET") {
-      return json({ ok: true, app: env.APP_NAME ?? "Tsumiki · 積み木" });
+      return json({ ok: true, app: env.APP_NAME ?? "Tsumiki" });
     }
     // Retired email-code sign-in: answer 410 so stale clients get a
     // clear signal instead of a mysterious 404.

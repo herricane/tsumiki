@@ -20,6 +20,7 @@ import {
   rankColor,
   rankInkColor,
 } from "./game";
+import { SITE } from "./site-config";
 import {
   clearSnapshot,
   forgetAuth,
@@ -279,7 +280,7 @@ function Landing({ go }: { go: (v: View) => void }) {
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-5">
         <p className="flex items-center gap-2.5 text-lg font-semibold">
           <span aria-hidden className="jp-serif block-hard-sm flex h-9 w-9 items-center justify-center rounded-[4px] bg-[var(--seal)] text-lg font-bold text-white">つ</span>
-          <span className="jp-serif">積み木</span> <span className="text-[var(--dim)]">Tsumiki</span>
+          <span className="jp-serif">{SITE.brandGlyph}</span> <span className="text-[var(--dim)]">{SITE.siteNameShort}</span>
         </p>
         <nav className="flex items-baseline gap-6 text-base">
           <button type="button" onClick={() => go("login")} className="hvr-link min-h-11 text-[var(--accent)]">登录</button>
@@ -511,7 +512,7 @@ function AuthShell({ title, sub, go, children }: {
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <main className="view-in mx-auto w-full max-w-md px-6 pb-safe pt-10 md:pt-14">
-        <button type="button" onClick={() => go("home")} className="hvr-link flex min-h-11 items-center gap-1.5 text-base text-[var(--accent)]"><HomeIcon /> Tsumiki 首页</button>
+        <button type="button" onClick={() => go("home")} className="hvr-link flex min-h-11 items-center gap-1.5 text-base text-[var(--accent)]"><HomeIcon /> {SITE.siteNameShort} 首页</button>
         <h1 className="zh-serif mt-2 text-[32px] font-semibold leading-snug">{title}</h1>
         <p className="mt-2 text-base leading-relaxed text-[var(--dim)]">{sub}</p>
         {children}
@@ -718,7 +719,7 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <main className="view-in mx-auto w-full max-w-md px-6 pb-safe pt-10 md:pt-14">
-        <button type="button" onClick={() => go("home")} className="hvr-link flex min-h-11 items-center gap-1.5 text-base text-[var(--accent)]"><HomeIcon /> Tsumiki 首页</button>
+        <button type="button" onClick={() => go("home")} className="hvr-link flex min-h-11 items-center gap-1.5 text-base text-[var(--accent)]"><HomeIcon /> {SITE.siteNameShort} 首页</button>
         <h1 className="zh-serif mt-2 text-[32px] font-semibold leading-snug">
           {mode === "register" ? "注册账号" : "登录"}
         </h1>

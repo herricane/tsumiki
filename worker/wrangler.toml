@@ -29,7 +29,9 @@ database_name = "tsumiki"
 database_id = "3dcfcdab-26c3-42b9-a468-49d39ec55538"
 
 [vars]
-APP_NAME = "Tsumiki · 積み木"
+APP_NAME = "積み木 Tsumiki"
+APP_ORIGIN = "https://tsumiki.top"
+APP_SHORT_NAME = "Tsumiki"
 # KP catalog hash of the shipped content (web KP_CATALOG_HASH);
 # update with every content release or retire/restore pauses safely.
 CURRENT_CATALOG_HASH = "864:1mf93dd"

@@ -30,6 +30,7 @@ import {
   type Lesson,
   type RawExercise,
 } from "./content";
+import { FEATURES } from "./site-config";
 
 export type KpKind = "kana" | "word" | "grammar";
 
@@ -808,7 +809,7 @@ export function generateReviewRaw(
 // mistake book like any other question. `salt` re-rolls drill type
 // and distractors per session; the count is salt-independent.
 export function kanaCoverageRaws(lesson: Lesson, salt: number): RawExercise[] {
-  if (lesson.type !== "kana") return [];
+  if (!FEATURES.kana || lesson.type !== "kana") return [];
   const newKana = (KPS_BY_LESSON.get(lesson.id) ?? []).filter(
     (kp) => kp.kind === "kana",
   );
