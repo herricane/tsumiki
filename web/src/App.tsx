@@ -1196,7 +1196,7 @@ function Home({
                   <span className="stamp-in inline-flex">
                     <AchievementMedallion def={def} rank={promotion.rank} size={44} />
                   </span>
-                  <span className="text-[15px] font-medium">
+                  <span className="block text-[15px] font-medium">
                     <PromotionText def={def} p={promotion} />
                   </span>
                 </li>
@@ -2288,8 +2288,98 @@ function SettingsView({
     { value: "always", label: "始终显示", desc: "讲解区罗马音一直显示，不提供隐藏" },
     { value: "never", label: "始终隐藏", desc: "讲解区也不显示，只看假名和汉字，逼自己认读" },
   ];
+  // Unified settings primitives: every group shares the same title
+  // treatment, every row the same title/description scale, and each
+  // control type (switch / segmented / stepper / action link) has a
+  // single form across the page.
+  const groupTitle = (label: string) => (
+    <div className="flex items-center gap-3">
+      <span aria-hidden className="h-2 w-2 shrink-0 bg-[var(--accent)]" />
+      <h2 className="zh-serif text-[17px] font-semibold leading-none">{label}</h2>
+      <span aria-hidden className="h-px flex-1 bg-[var(--border)]" />
+    </div>
+  );
+  const rowTitle = (label: string, desc: string) => (
+    <div className="min-w-0">
+      <h3 className="text-base font-medium leading-snug">{label}</h3>
+      <p className="mt-1 max-w-md text-sm leading-relaxed text-[var(--dim)]">{desc}</p>
+    </div>
+  );
+  const switchControl = (
+    checked: boolean,
+    label: string,
+    onToggle: () => void,
+  ) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={settingsPending}
+      onClick={onToggle}
+      className="flex min-h-11 w-14 shrink-0 items-center disabled:opacity-50"
+    >
+      <span
+        aria-hidden
+        className={`relative h-8 w-14 rounded-full border-2 transition-colors ${
+          checked
+            ? "border-[var(--accent)] bg-[var(--accent)]"
+            : "border-[var(--border)] bg-transparent"
+        }`}
+      >
+        <span
+          className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full transition-all ${
+            checked ? "left-[30px] bg-[var(--on-accent)]" : "left-[3px] bg-[var(--dim)]"
+          }`}
+        />
+      </span>
+      <span className="sr-only">{checked ? "已开启" : "已关闭"}</span>
+    </button>
+  );
+  const segmented = <T extends string>(
+    label: string,
+    options: Array<{ value: T; label: string }>,
+    value: T,
+    onSelect: (v: T) => void,
+    disabled = false,
+  ) => (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="grid w-full max-w-md grid-flow-col auto-cols-fr rounded-[4px] border border-[var(--border)] p-0.5"
+    >
+      {options.map((option) => {
+        const selected = value === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            disabled={disabled}
+            onClick={() => onSelect(option.value)}
+            className={`min-h-11 rounded-[3px] px-2 text-[15px] transition-colors disabled:opacity-50 ${
+              selected
+                ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)]"
+                : "text-[var(--dim)]"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+  const actionLink =
+    "hvr-link min-h-11 shrink-0 py-2 text-[15px] font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4 disabled:opacity-50";
+  const dangerLink =
+    "hvr-link min-h-11 shrink-0 py-2 text-[15px] font-medium text-[var(--bad)] underline decoration-[var(--border)] underline-offset-4 disabled:opacity-50";
+  const inputClass =
+    "mt-1.5 min-h-11 w-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  const selectedRomaji = romajiOptions.find((o) => o.value === data.romajiPref);
+
   return (
-    <main className="view-in mx-auto w-full max-w-xl px-6 pb-10 md:max-w-3xl md:px-10 lg:max-w-4xl lg:px-12">
+    <main className="view-in mx-auto w-full max-w-xl px-6 pb-12 md:max-w-3xl md:px-10 lg:max-w-4xl lg:px-12">
       <StickyBackBar label="首页" onBack={onBack} />
       <h1 className="mt-1.5 text-[28px] font-semibold leading-tight lg:text-[34px]">
         设置
@@ -2298,494 +2388,427 @@ function SettingsView({
         学习设置保存在服务端，手机和电脑打开都是同一份；外观主题记在这台设备上。
       </p>
 
-      <div className="mt-8 max-w-2xl border-t border-[var(--border)]">
-        {/* Sound effects */}
-        <section
-          aria-label="音效"
-          className="flex items-center justify-between gap-6 border-b border-[var(--border)] py-6"
-        >
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">音效</h2>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              答对、答错、升级时的轻音效。朗读发音不受影响。
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={data.soundEnabled}
-            aria-label="音效开关"
-            disabled={settingsPending}
-            onClick={() => onUpdateSettings({ soundEnabled: !data.soundEnabled })}
-            className={`relative h-9 w-16 shrink-0 rounded-full border-2 transition-colors disabled:opacity-50 ${
-              data.soundEnabled
-                ? "border-[var(--accent)] bg-[var(--accent)]"
-                : "border-[var(--border)] bg-transparent"
-            }`}
-          >
-            <span
-              aria-hidden
-              className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full transition-all ${
-                data.soundEnabled
-                  ? "left-[34px] bg-[var(--on-accent)]"
-                  : "left-[3px] bg-[var(--dim)]"
-              }`}
-            />
-            <span className="sr-only">{data.soundEnabled ? "已开启" : "已关闭"}</span>
-          </button>
-        </section>
-
-        {/* Daily XP goal */}
-        <section
-          aria-label="每日目标"
-          className="flex items-center justify-between gap-6 border-b border-[var(--border)] py-6"
-        >
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">每日目标</h2>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              每天想拿到多少经验（20–200，每次调 10）。默认 50 约等于
-              今日复习加一课新课。今日已得 {data.todayXp} 经验。
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center" aria-label="调整每日目标">
-            <button
-              type="button"
-              aria-label="降低每日目标"
-              disabled={settingsPending || data.dailyGoalXp <= 20}
-              onClick={() =>
-                onUpdateSettings({ dailyGoalXp: Math.max(20, data.dailyGoalXp - 10) })
-              }
-              className="hvr-glyph flex h-11 w-11 items-center justify-center text-2xl text-[var(--dim)] disabled:opacity-30"
-            >
-              −
-            </button>
-            <span
-              className="zh-serif w-16 text-center text-[28px] font-semibold tabular-nums"
-              aria-label={`每日目标 ${data.dailyGoalXp} 经验`}
-            >
-              {data.dailyGoalXp}
-            </span>
-            <button
-              type="button"
-              aria-label="提高每日目标"
-              disabled={settingsPending || data.dailyGoalXp >= 200}
-              onClick={() =>
-                onUpdateSettings({ dailyGoalXp: Math.min(200, data.dailyGoalXp + 10) })
-              }
-              className="hvr-glyph flex h-11 w-11 items-center justify-center text-2xl text-[var(--dim)] disabled:opacity-30"
-            >
-              +
-            </button>
-          </div>
-        </section>
-
-        {/* Romaji display preference */}
-        <section aria-label="罗马音显示" className="border-b border-[var(--border)] py-6">
-          <h2 className="text-lg font-semibold">罗马音显示</h2>
-          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-            课程页新词旁边的罗马音（a、ka、sa…）怎么显示。
-          </p>
-          <div role="radiogroup" aria-label="罗马音显示偏好" className="mt-4">
-            {romajiOptions.map((option) => {
-              const selected = data.romajiPref === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  disabled={settingsPending}
-                  onClick={() => onUpdateSettings({ romajiPref: option.value })}
-                  className={`hvr-row flex min-h-14 w-full items-center gap-3.5 px-2 py-3.5 text-left disabled:opacity-50 ${
-                    selected ? "bg-[var(--accent-soft)]" : ""
-                  }`}
-                >
-                  <span
-                    aria-hidden
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                      selected ? "border-[var(--accent)]" : "border-[var(--border)]"
-                    }`}
-                  >
-                    {selected && (
-                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
-                    )}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-base font-medium">{option.label}</span>
-                    <span className="mt-0.5 block text-sm leading-relaxed text-[var(--dim)]">
-                      {option.desc}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Appearance: system / light / dark, stored on this device */}
-        <section aria-label="外观" className="border-b border-[var(--border)] py-6">
-          <h2 className="text-lg font-semibold">外观</h2>
-          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-            浅色是晴天的白纸，深色是夜里的提灯。跟随系统时随设备自动切换。
-          </p>
-          <div role="radiogroup" aria-label="外观主题" className="mt-4 flex flex-wrap gap-2.5">
-            {([
-              ["system", "跟随系统"],
-              ["light", "浅色"],
-              ["dark", "深色"],
-            ] as Array<[ThemePref, string]>).map(([value, label]) => {
-              const selected = theme === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => {
+      <div className="mt-10 max-w-2xl space-y-12">
+        {/* 通用 */}
+        <section aria-label="通用">
+          {groupTitle("通用")}
+          <div className="mt-2 divide-y divide-[var(--border)]">
+            <div className="py-5">
+              {rowTitle("外观", "浅色是晴天的白纸，深色是夜里的提灯。跟随系统时随设备自动切换。")}
+              <div className="mt-3.5">
+                {segmented(
+                  "外观主题",
+                  [
+                    { value: "system" as ThemePref, label: "跟随系统" },
+                    { value: "light" as ThemePref, label: "浅色" },
+                    { value: "dark" as ThemePref, label: "深色" },
+                  ],
+                  theme,
+                  (value) => {
                     setTheme(value);
                     setThemePref(value);
-                  }}
-                  className={`min-h-11 rounded-[4px] border px-5 py-2.5 text-base ${
-                    selected
-                      ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent)]"
-                      : "border-[var(--border)] text-[var(--dim)]"
-                  }`}
+                  },
+                )}
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-6 py-5">
+              {rowTitle("音效", "答对、答错、升级时的轻音效。朗读发音不受影响。")}
+              {switchControl(data.soundEnabled, "音效开关", () =>
+                onUpdateSettings({ soundEnabled: !data.soundEnabled }),
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* 学习 */}
+        <section aria-label="学习">
+          {groupTitle("学习")}
+          <div className="mt-2 divide-y divide-[var(--border)]">
+            <div className="flex items-center justify-between gap-6 py-5">
+              {rowTitle(
+                "每日目标",
+                `每天想拿到多少经验（20–200，每次调 10）。默认 50 约等于今日复习加一课新课。今日已得 ${data.todayXp} 经验。`,
+              )}
+              <div
+                className="flex shrink-0 items-stretch rounded-[4px] border border-[var(--border)]"
+                role="group"
+                aria-label="调整每日目标"
+              >
+                <button
+                  type="button"
+                  aria-label="降低每日目标"
+                  disabled={settingsPending || data.dailyGoalXp <= 20}
+                  onClick={() =>
+                    onUpdateSettings({ dailyGoalXp: Math.max(20, data.dailyGoalXp - 10) })
+                  }
+                  className="hvr-glyph flex min-h-11 w-11 items-center justify-center text-xl text-[var(--dim)] disabled:opacity-30"
                 >
-                  {label}
+                  −
                 </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Interleaved review in lessons */}
-        <section
-          aria-label="课程内穿插复习"
-          className="flex items-center justify-between gap-6 border-b border-[var(--border)] py-6"
-        >
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">课程内穿插复习</h2>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              每课练习约三成是之前学过的旧知识（到期优先），其余是本课新内容。关掉后每课只练新内容，每日复习不受影响。
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={data.interleaveReview}
-            aria-label="课程内穿插复习开关"
-            disabled={settingsPending}
-            onClick={() =>
-              onUpdateSettings({ interleaveReview: !data.interleaveReview })
-            }
-            className={`relative h-9 w-16 shrink-0 rounded-full border-2 transition-colors disabled:opacity-50 ${
-              data.interleaveReview
-                ? "border-[var(--accent)] bg-[var(--accent)]"
-                : "border-[var(--border)] bg-transparent"
-            }`}
-          >
-            <span
-              aria-hidden
-              className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full transition-all ${
-                data.interleaveReview
-                  ? "left-[34px] bg-[var(--on-accent)]"
-                  : "left-[3px] bg-[var(--dim)]"
-              }`}
-            />
-            <span className="sr-only">{data.interleaveReview ? "已开启" : "已关闭"}</span>
-          </button>
-        </section>
-
-        {/* Account */}
-        <section aria-label="账号" className="border-b border-[var(--border)] py-6">
-          <div className="flex items-center justify-between gap-6">
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold">账号</h2>
-              <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-                退出后需要重新登录，学习进度不会受影响。
+                <output
+                  className="zh-serif flex w-14 items-center justify-center text-xl font-semibold tabular-nums"
+                  aria-label={`每日目标 ${data.dailyGoalXp} 经验`}
+                >
+                  {data.dailyGoalXp}
+                </output>
+                <button
+                  type="button"
+                  aria-label="提高每日目标"
+                  disabled={settingsPending || data.dailyGoalXp >= 200}
+                  onClick={() =>
+                    onUpdateSettings({ dailyGoalXp: Math.min(200, data.dailyGoalXp + 10) })
+                  }
+                  className="hvr-glyph flex min-h-11 w-11 items-center justify-center text-xl text-[var(--dim)] disabled:opacity-30"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+            <div className="py-5">
+              {rowTitle("罗马音显示", "课程页新词旁边的罗马音（a、ka、sa…）怎么显示。")}
+              <div className="mt-3.5">
+                {segmented(
+                  "罗马音显示偏好",
+                  romajiOptions.map((o) => ({ value: o.value, label: o.label })),
+                  data.romajiPref,
+                  (value) => onUpdateSettings({ romajiPref: value }),
+                  settingsPending,
+                )}
+              </div>
+              <p className="mt-2.5 min-h-10 max-w-md text-sm leading-relaxed text-[var(--dim)]">
+                {selectedRomaji?.desc}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                forgetAuth();
-                void apiPost("/api/auth/logout", {})
-                  .catch(() => {})
-                  .then(() => window.location.reload());
-              }}
-              className="hvr-link min-h-11 shrink-0 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4"
-            >
-              退出登录
-            </button>
+            <div className="flex items-center justify-between gap-6 py-5">
+              {rowTitle(
+                "课程内穿插复习",
+                "每课练习约三成是之前学过的旧知识（到期优先），其余是本课新内容。关掉后每课只练新内容，每日复习不受影响。",
+              )}
+              {switchControl(data.interleaveReview, "课程内穿插复习开关", () =>
+                onUpdateSettings({ interleaveReview: !data.interleaveReview }),
+              )}
+            </div>
           </div>
+        </section>
 
-          {/* Change / set password */}
-          <div className="mt-5">
-            <p className="text-sm leading-relaxed text-[var(--dim)]">
-              {hasPassword === false
-                ? "你目前用第三方账号登录，还没有设置密码。设置后也可以用邮箱加密码登录。"
-                : "修改密码后，其他设备上的登录会被退出，这台设备保持登录。"}
-            </p>
-            {showPasswordForm ? (
-              <div className="mt-4 max-w-md">
-                {hasPassword && (
-                  <>
-                    <label htmlFor="current-password" className="text-base font-medium">
-                      当前密码
-                    </label>
-                    <input
-                      id="current-password"
-                      type="password"
-                      autoComplete="current-password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
-                    />
-                  </>
-                )}
-                <label htmlFor="new-password" className="mt-5 block text-base font-medium">
-                  新密码
-                </label>
-                <input
-                  id="new-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="至少 8 位"
-                  className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
-                />
-                <label htmlFor="confirm-password" className="mt-5 block text-base font-medium">
-                  再输入一次新密码
-                </label>
-                <input
-                  id="confirm-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
-                />
-                <span className="mt-4 flex flex-wrap gap-x-6">
-                  <button
-                    type="button"
-                    disabled={changingPassword}
-                    onClick={() => void changePassword()}
-                    className="hvr-link min-h-11 font-medium text-[var(--accent)] underline underline-offset-4 disabled:opacity-40"
-                  >
-                    {changingPassword ? "正在保存…" : hasPassword ? "确定修改密码" : "确定设置密码"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={changingPassword}
-                    onClick={() => {
-                      setShowPasswordForm(false);
-                      setCurrentPassword("");
-                      setNewPassword("");
-                      setConfirmPassword("");
-                    }}
-                    className="hvr-link min-h-11 text-[var(--accent)] underline underline-offset-4"
-                  >
-                    取消
-                  </button>
+        {/* 账号 */}
+        <section aria-label="账号">
+          {groupTitle("账号")}
+          <div className="mt-2 divide-y divide-[var(--border)]">
+            {(oauthConfigured.google || oauthConfigured.github) && (
+              <div className="flex items-center justify-between gap-6 py-5">
+                {rowTitle("第三方账号", "绑定后也可以用它登录这个账号，进度是同一份。")}
+                <span className="flex shrink-0 flex-col items-end">
+                  {oauthConfigured.google &&
+                    (oauthProviders.includes("google") ? (
+                      <span className="min-h-11 py-2 text-[15px] text-[var(--dim)]">
+                        Google 已绑定
+                      </span>
+                    ) : (
+                      <a href="/api/auth/oauth/google?bind=1" className={actionLink}>
+                        绑定 Google
+                      </a>
+                    ))}
+                  {oauthConfigured.github &&
+                    (oauthProviders.includes("github") ? (
+                      <span className="min-h-11 py-2 text-[15px] text-[var(--dim)]">
+                        GitHub 已绑定
+                      </span>
+                    ) : (
+                      <a href="/api/auth/oauth/github?bind=1" className={actionLink}>
+                        绑定 GitHub
+                      </a>
+                    ))}
                 </span>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowPasswordForm(true)}
-                className="hvr-link mt-3 min-h-11 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4"
-              >
-                {hasPassword === false ? "设置密码" : "修改密码"}
-              </button>
             )}
-          </div>
-
-          {/* Explicit OAuth linking (audit B2): first OAuth sign-in
-              never auto-merges by email; linking happens here while
-              signed in. */}
-          {(oauthConfigured.google || oauthConfigured.github) && (
-            <div className="mt-5">
-              <p className="text-sm leading-relaxed text-[var(--dim)]">
-                绑定第三方账号后，也可以用它登录这个账号。
-              </p>
-              <span className="mt-3 flex flex-wrap gap-x-6">
-                {oauthConfigured.google && (
-                  oauthProviders.includes("google") ? (
-                    <span className="min-h-11 py-2.5 text-base text-[var(--dim)]">Google 已绑定</span>
-                  ) : (
-                    <a href="/api/auth/oauth/google?bind=1" className="hvr-link min-h-11 py-2.5 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4">绑定 Google</a>
-                  )
+            <div className="py-5">
+              <div className="flex items-center justify-between gap-6">
+                {rowTitle(
+                  hasPassword === false ? "设置密码" : "修改密码",
+                  hasPassword === false
+                    ? "你目前用第三方账号登录，还没有设置密码。设置后也可以用邮箱加密码登录。"
+                    : "修改密码后，其他设备上的登录会被退出，这台设备保持登录。",
                 )}
-                {oauthConfigured.github && (
-                  oauthProviders.includes("github") ? (
-                    <span className="min-h-11 py-2.5 text-base text-[var(--dim)]">GitHub 已绑定</span>
-                  ) : (
-                    <a href="/api/auth/oauth/github?bind=1" className="hvr-link min-h-11 py-2.5 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4">绑定 GitHub</a>
-                  )
-                )}
-              </span>
-            </div>
-          )}
-
-          {/* Sign out everywhere */}
-          <div className="mt-5">
-            <p className="text-sm leading-relaxed text-[var(--dim)]">
-              在所有设备上退出登录，包括这台设备。怀疑账号在别处被登录时用这个。
-            </p>
-            {confirmLogoutAll ? (
-              <p className="mt-3 text-base leading-relaxed">
-                确定要在所有设备上退出吗？退出后需要用密码重新登录；忘记密码可在登录页用邮箱找回。
-                <span className="mt-2 flex flex-wrap gap-x-6">
+                {!showPasswordForm && (
                   <button
                     type="button"
-                    onClick={() => void logoutAllDevices()}
-                    className="hvr-link min-h-11 font-medium text-[var(--bad)] underline underline-offset-4"
+                    onClick={() => setShowPasswordForm(true)}
+                    className={actionLink}
                   >
-                    确定全部退出
+                    {hasPassword === false ? "设置密码" : "修改密码"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmLogoutAll(false)}
-                    className="hvr-link min-h-11 text-[var(--accent)] underline underline-offset-4"
+                )}
+              </div>
+              {showPasswordForm && (
+                <div className="mt-4 max-w-md">
+                  {hasPassword && (
+                    <>
+                      <label htmlFor="current-password" className="block text-[15px] font-medium">
+                        当前密码
+                      </label>
+                      <input
+                        id="current-password"
+                        autoFocus
+                        type="password"
+                        autoComplete="current-password"
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        className={inputClass}
+                      />
+                    </>
+                  )}
+                  <label
+                    htmlFor="new-password"
+                    className="mt-4 block text-[15px] font-medium"
                   >
-                    取消
-                  </button>
-                </span>
-              </p>
-            ) : (
+                    新密码
+                  </label>
+                  <input
+                    id="new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="至少 8 位"
+                    className={inputClass}
+                  />
+                  <label
+                    htmlFor="confirm-password"
+                    className="mt-4 block text-[15px] font-medium"
+                  >
+                    再输入一次新密码
+                  </label>
+                  <input
+                    id="confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className={inputClass}
+                  />
+                  <span className="mt-3 flex flex-wrap gap-x-6">
+                    <button
+                      type="button"
+                      disabled={changingPassword}
+                      onClick={() => void changePassword()}
+                      className={actionLink}
+                    >
+                      {changingPassword
+                        ? "正在保存…"
+                        : hasPassword
+                          ? "确定修改密码"
+                          : "确定设置密码"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={changingPassword}
+                      onClick={() => {
+                        setShowPasswordForm(false);
+                        setCurrentPassword("");
+                        setNewPassword("");
+                        setConfirmPassword("");
+                      }}
+                      className={actionLink}
+                    >
+                      取消
+                    </button>
+                  </span>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-6 py-5">
+              {rowTitle("退出登录", "退出后需要重新登录，学习进度不会受影响。")}
               <button
                 type="button"
-                onClick={() => setConfirmLogoutAll(true)}
-                className="hvr-link mt-3 min-h-11 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4"
+                onClick={() => {
+                  forgetAuth();
+                  void apiPost("/api/auth/logout", {})
+                    .catch(() => {})
+                    .then(() => window.location.reload());
+                }}
+                className={actionLink}
               >
-                退出所有设备
+                退出登录
               </button>
-            )}
-          </div>
-        </section>
-
-        {/* Reset progress */}
-        <section aria-label="重置学习进度" className="py-6">
-          <h2 className="text-lg font-semibold">重置学习进度</h2>
-          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-            清空经验值、课程状态、错题本、复习计划和成就段位，从头开始。上面的设置会保留。
-          </p>
-          {confirmReset ? (
-            <p className="mt-4 text-base leading-relaxed">
-              确定要清空全部进度吗？这个操作不能撤销。
-              <span className="mt-2 flex flex-wrap gap-x-6">
-                <button
-                  type="button"
-                  onClick={onReset}
-                  className="hvr-link min-h-11 font-medium text-[var(--bad)] underline underline-offset-4"
-                >
-                  确定重置
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="hvr-link min-h-11 text-[var(--accent)] underline underline-offset-4"
-                >
-                  取消
-                </button>
-              </span>
-            </p>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              className="hvr-link mt-3 min-h-11 text-base font-medium text-[var(--bad)] underline decoration-[var(--border)] underline-offset-4"
-            >
-              重置学习进度
-            </button>
-          )}
-        </section>
-
-        {/* Data export */}
-        <section aria-label="导出我的数据" className="border-t border-[var(--border)] py-6">
-          <h2 className="text-lg font-semibold">导出我的数据</h2>
-          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-            下载一份 JSON，包含账号邮箱、学习进度、错题、复习排期、成就与设置，不含密码等秘密。
-          </p>
-          <button
-            type="button"
-            disabled={exporting}
-            onClick={() => void exportData()}
-            className="hvr-link mt-3 min-h-11 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4 disabled:opacity-50"
-          >
-            {exporting ? "正在导出…" : "导出我的数据"}
-          </button>
-          <p className="mt-2 flex flex-wrap gap-x-6 text-sm">
-            <a href="/privacy" className="hvr-link text-[var(--accent)]">隐私政策</a>
-            <a href="/terms" className="hvr-link text-[var(--accent)]">用户协议</a>
-          </p>
-        </section>
-
-        {/* Delete account */}
-        <section aria-label="删除账号" className="border-t border-[var(--border)] py-6">
-          <h2 className="text-lg font-semibold">删除账号</h2>
-          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-            删除账号与全部学习数据，立即生效且不能恢复。建议先导出数据再删除。
-          </p>
-          {showDelete ? (
-            <div className="mt-4 max-w-md">
-              <label htmlFor="delete-confirm" className="text-base font-medium">
-                输入「删除账号」确认
-              </label>
-              <input
-                id="delete-confirm"
-                type="text"
-                value={deleteConfirm}
-                onChange={(e) => setDeleteConfirm(e.target.value)}
-                placeholder="删除账号"
-                className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--bad)]"
-              />
-              <label htmlFor="delete-password" className="mt-5 block text-base font-medium">
-                账号密码
-              </label>
-              <input
-                id="delete-password"
-                type="password"
-                autoComplete="current-password"
-                value={deletePassword}
-                onChange={(e) => setDeletePassword(e.target.value)}
-                placeholder="设过密码的账号必填，第三方登录账号留空"
-                className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--bad)]"
-              />
-              <span className="mt-4 flex flex-wrap gap-x-6">
-                <button
-                  type="button"
-                  disabled={deleting || deleteConfirm !== "删除账号"}
-                  onClick={() => void deleteAccount()}
-                  className="hvr-link min-h-11 font-medium text-[var(--bad)] underline underline-offset-4 disabled:opacity-40"
-                >
-                  {deleting ? "正在删除…" : "确定删除账号"}
-                </button>
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={() => { setShowDelete(false); setDeleteConfirm(""); setDeletePassword(""); }}
-                  className="hvr-link min-h-11 text-[var(--accent)] underline underline-offset-4"
-                >
-                  取消
-                </button>
-              </span>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowDelete(true)}
-              className="hvr-link mt-3 min-h-11 text-base font-medium text-[var(--bad)] underline decoration-[var(--border)] underline-offset-4"
-            >
-              删除账号
-            </button>
-          )}
+            <div className="py-5">
+              <div className="flex items-center justify-between gap-6">
+                {rowTitle(
+                  "退出所有设备",
+                  "在所有设备上退出登录，包括这台设备。怀疑账号在别处被登录时用这个。",
+                )}
+                {!confirmLogoutAll && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLogoutAll(true)}
+                    className={actionLink}
+                  >
+                    退出所有设备
+                  </button>
+                )}
+              </div>
+              {confirmLogoutAll && (
+                <p className="mt-3 text-base leading-relaxed">
+                  确定要在所有设备上退出吗？退出后需要用密码重新登录；忘记密码可在登录页用邮箱找回。
+                  <span className="mt-1 flex flex-wrap gap-x-6">
+                    <button
+                      type="button"
+                      onClick={() => void logoutAllDevices()}
+                      className={dangerLink}
+                    >
+                      确定全部退出
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmLogoutAll(false)}
+                      className={actionLink}
+                    >
+                      取消
+                    </button>
+                  </span>
+                </p>
+              )}
+            </div>
+          </div>
           {accountMsg && (
             <p role="status" className="mt-4 text-base leading-relaxed text-[var(--accent)]">
               {accountMsg}
             </p>
           )}
+        </section>
+
+        {/* 数据与隐私 */}
+        <section aria-label="数据与隐私">
+          {groupTitle("数据与隐私")}
+          <div className="mt-2 divide-y divide-[var(--border)]">
+            <div className="flex items-center justify-between gap-6 py-5">
+              {rowTitle(
+                "导出我的数据",
+                "下载一份 JSON，包含账号邮箱、学习进度、错题、复习排期、成就与设置，不含密码等秘密。",
+              )}
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void exportData()}
+                className={actionLink}
+              >
+                {exporting ? "正在导出…" : "导出数据"}
+              </button>
+            </div>
+            <div className="py-5">
+              <div className="flex items-center justify-between gap-6">
+                {rowTitle(
+                  "重置学习进度",
+                  "清空经验值、课程状态、错题本、复习计划和成就段位，从头开始。上面的设置会保留。",
+                )}
+                {!confirmReset && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(true)}
+                    className={dangerLink}
+                  >
+                    重置进度
+                  </button>
+                )}
+              </div>
+              {confirmReset && (
+                <p className="mt-3 text-base leading-relaxed">
+                  确定要清空全部进度吗？这个操作不能撤销。
+                  <span className="mt-1 flex flex-wrap gap-x-6">
+                    <button type="button" onClick={onReset} className={dangerLink}>
+                      确定重置
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className={actionLink}
+                    >
+                      取消
+                    </button>
+                  </span>
+                </p>
+              )}
+            </div>
+            <div className="py-5">
+              <div className="flex items-center justify-between gap-6">
+                {rowTitle(
+                  "删除账号",
+                  "删除账号与全部学习数据，立即生效且不能恢复。建议先导出数据再删除。",
+                )}
+                {!showDelete && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDelete(true)}
+                    className={dangerLink}
+                  >
+                    删除账号
+                  </button>
+                )}
+              </div>
+              {showDelete && (
+                <div className="mt-4 max-w-md">
+                  <label htmlFor="delete-confirm" className="block text-[15px] font-medium">
+                    输入「删除账号」确认
+                  </label>
+                  <input
+                    id="delete-confirm"
+                    autoFocus
+                    type="text"
+                    value={deleteConfirm}
+                    onChange={(e) => setDeleteConfirm(e.target.value)}
+                    placeholder="删除账号"
+                    className={`${inputClass} focus:border-[var(--bad)]`}
+                  />
+                  <label
+                    htmlFor="delete-password"
+                    className="mt-4 block text-[15px] font-medium"
+                  >
+                    账号密码
+                  </label>
+                  <input
+                    id="delete-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    placeholder="设过密码的账号必填，第三方登录账号留空"
+                    className={`${inputClass} focus:border-[var(--bad)]`}
+                  />
+                  <span className="mt-3 flex flex-wrap gap-x-6">
+                    <button
+                      type="button"
+                      disabled={deleting || deleteConfirm !== "删除账号"}
+                      onClick={() => void deleteAccount()}
+                      className={dangerLink}
+                    >
+                      {deleting ? "正在删除…" : "确定删除账号"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => {
+                        setShowDelete(false);
+                        setDeleteConfirm("");
+                        setDeletePassword("");
+                      }}
+                      className={actionLink}
+                    >
+                      取消
+                    </button>
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+          <p className="mt-6 flex flex-wrap gap-x-6 text-sm">
+            <a href="/privacy" className="hvr-link inline-flex min-h-11 items-center text-[var(--dim)]">
+              隐私政策
+            </a>
+            <a href="/terms" className="hvr-link inline-flex min-h-11 items-center text-[var(--dim)]">
+              用户协议
+            </a>
+          </p>
         </section>
       </div>
     </main>
