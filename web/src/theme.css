@@ -471,23 +471,25 @@ body {
 /* Sub-page back bar （‹ 首页）: sticky at the viewport top, reachable
    from any scroll depth. The blur surface lives on ::before — a
    backdrop blur under a --bg-tinted gradient, masked to fade out in
-   the 16px below the button row (solid through the row's bottom edge
-   at 40px, gone by 56px) — so text passing underneath softens
-   instead of hitting a hard edge. The surface is transparent until
-   the page actually scrolls (.is-scrolled, set in StickyBackBar):
-   at rest it must never wash over the page title below, which sits
-   inside the fade zone. The bottom padding is that fade zone,
-   pulled back over the content with a negative margin so the
-   resting layout is unchanged; pointer-events pass through
-   everywhere except the button itself. --bg flips with the color
-   scheme, so dark mode follows. */
+   the 32px below the button row (near-solid through the row's
+   bottom edge at 52px = 8px top padding + 44px row, gone by 84px)
+   — so text passing underneath the icons is fully softened and
+   only sharpens well below the row, instead of staying readable
+   right at the icons' lower edge. The surface is transparent
+   until the page actually scrolls (.is-scrolled, set in
+   StickyBackBar): at rest it must never wash over the page title
+   below, which sits inside the fade zone. The bottom padding is
+   that fade zone, pulled back over the content with a negative
+   margin so the resting layout is unchanged; pointer-events pass
+   through everywhere except the buttons themselves. --bg flips
+   with the color scheme, so dark mode follows. */
 .sticky-back {
   position: sticky;
   top: 0;
   z-index: 30;
   padding-top: 0.5rem;
-  padding-bottom: 1rem;
-  margin-bottom: -1rem;
+  padding-bottom: 2rem;
+  margin-bottom: -2rem;
   pointer-events: none;
 }
 .sticky-back::before {
@@ -497,14 +499,15 @@ body {
   z-index: -1;
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--bg) 90%, transparent) 0,
-    color-mix(in srgb, var(--bg) 74%, transparent) 40px,
+    color-mix(in srgb, var(--bg) 92%, transparent) 0,
+    color-mix(in srgb, var(--bg) 84%, transparent) 52px,
+    color-mix(in srgb, var(--bg) 45%, transparent) 72px,
     transparent 100%
   );
-  -webkit-backdrop-filter: blur(10px) saturate(1.25);
-  backdrop-filter: blur(10px) saturate(1.25);
-  -webkit-mask-image: linear-gradient(to bottom, black 40px, transparent 100%);
-  mask-image: linear-gradient(to bottom, black 40px, transparent 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-mask-image: linear-gradient(to bottom, black 52px, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 52px, transparent 100%);
   opacity: 0;
   transition: opacity 0.25s ease;
 }
