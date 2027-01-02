@@ -18,6 +18,38 @@ database_id = "3dcfcdab-26c3-42b9-a468-49d39ec55538"
 
 [vars]
 APP_NAME = "Tsumiki · 積み木"
+# Optional Turnstile bot check (public site key; secret is a Worker
+# secret). Both must be set to enable. See docs/DEPLOYMENT.md.
+# TURNSTILE_SITE_KEY = "0x4AAAAAAA..."
+
+
+# Abuse guard: Workers Rate Limiting bindings (free plan, per
+# Cloudflare location, approximate). D1 counters in auth.ts are the
+# second wall. Thresholds are generous for humans (PROJECT.md).
+[[ratelimits]]
+name = "LOGIN_IP_LIMITER"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[ratelimits]]
+name = "REGISTER_IP_LIMITER"
+namespace_id = "1003"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[ratelimits]]
+name = "LOGIN_LINK_IP_LIMITER"
+namespace_id = "1004"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# Daily auth-record prune (see worker scheduled handler).
+[triggers]
+crons = ["17 20 * * *"]
 
 [observability]
 enabled = true

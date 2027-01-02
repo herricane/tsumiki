@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiPost } from "./api";
+import { ApiError, apiPost, apiGet} from "./api";
 import { HomeIcon, LogoutIcon, SettingsIcon } from "./icons";
 import {
   UNITS,
@@ -2146,6 +2146,20 @@ function SettingsView({
   const [exporting, setExporting] = useState(false);
   const [accountMsg, setAccountMsg] = useState("");
   const [showDelete, setShowDelete] = useState(false);
+  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<{ hasPassword?: boolean }>("/api/auth/me")
+      .then((me) => { if (!cancelled) setHasPassword(Boolean(me.hasPassword)); })
+      .catch(() => { if (!cancelled) setHasPassword(null); });
+    return () => { cancelled = true; };
+  }, []);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deletePassword, setDeletePassword] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -2170,6 +2184,49 @@ function SettingsView({
     } finally {
       setExporting(false);
     }
+  }
+
+  async function changePassword() {
+    if (newPassword.length < 8) {
+      setAccountMsg("新密码至少 8 位。");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setAccountMsg("两次输入的新密码不一致。");
+      return;
+    }
+    setChangingPassword(true);
+    setAccountMsg("");
+    try {
+      const res = await apiPost<{ hadPassword: boolean }>("/api/account/password", {
+        ...(hasPassword ? { currentPassword } : {}),
+        newPassword,
+      });
+      setHasPassword(true);
+      setShowPasswordForm(false);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setAccountMsg(
+        res.hadPassword
+          ? "密码已修改，其他设备上的登录已退出。"
+          : "密码已设置，之后也可以用邮箱加密码登录。",
+      );
+    } catch (e) {
+      setAccountMsg(e instanceof ApiError ? e.message : "修改失败，请稍后重试。");
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function logoutAllDevices() {
+    try {
+      await apiPost("/api/auth/logout-all", {});
+    } catch {
+      // Even if the call fails, drop local state and go home.
+    }
+    forgetAuth();
+    window.location.href = "/";
   }
 
   async function deleteAccount() {
@@ -2373,28 +2430,145 @@ function SettingsView({
         </section>
 
         {/* Account */}
-        <section
-          aria-label="账号"
-          className="flex items-center justify-between gap-6 border-b border-[var(--border)] py-6"
-        >
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">账号</h2>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              退出后需要重新登录，学习进度不会受影响。
-            </p>
+        <section aria-label="账号" className="border-b border-[var(--border)] py-6">
+          <div className="flex items-center justify-between gap-6">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold">账号</h2>
+              <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+                退出后需要重新登录，学习进度不会受影响。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                forgetAuth();
+                void apiPost("/api/auth/logout", {})
+                  .catch(() => {})
+                  .then(() => window.location.reload());
+              }}
+              className="hvr-link min-h-11 shrink-0 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4"
+            >
+              退出登录
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              forgetAuth();
-              void apiPost("/api/auth/logout", {})
-                .catch(() => {})
-                .then(() => window.location.reload());
-            }}
-            className="hvr-link min-h-11 shrink-0 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4"
-          >
-            退出登录
-          </button>
+
+          {/* Change / set password */}
+          <div className="mt-5">
+            <p className="text-sm leading-relaxed text-[var(--dim)]">
+              {hasPassword === false
+                ? "你目前用第三方账号登录，还没有设置密码。设置后也可以用邮箱加密码登录。"
+                : "修改密码后，其他设备上的登录会被退出，这台设备保持登录。"}
+            </p>
+            {showPasswordForm ? (
+              <div className="mt-4 max-w-md">
+                {hasPassword && (
+                  <>
+                    <label htmlFor="current-password" className="text-base font-medium">
+                      当前密码
+                    </label>
+                    <input
+                      id="current-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    />
+                  </>
+                )}
+                <label htmlFor="new-password" className="mt-5 block text-base font-medium">
+                  新密码
+                </label>
+                <input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="至少 8 位"
+                  className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                />
+                <label htmlFor="confirm-password" className="mt-5 block text-base font-medium">
+                  再输入一次新密码
+                </label>
+                <input
+                  id="confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                />
+                <span className="mt-4 flex flex-wrap gap-x-6">
+                  <button
+                    type="button"
+                    disabled={changingPassword}
+                    onClick={() => void changePassword()}
+                    className="hvr-link min-h-11 font-medium text-[var(--accent)] underline underline-offset-4 disabled:opacity-40"
+                  >
+                    {changingPassword ? "正在保存…" : hasPassword ? "确定修改密码" : "确定设置密码"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={changingPassword}
+                    onClick={() => {
+                      setShowPasswordForm(false);
+                      setCurrentPassword("");
+                      setNewPassword("");
+                      setConfirmPassword("");
+                    }}
+                    className="hvr-link min-h-11 text-[var(--accent)] underline underline-offset-4"
+                  >
+                    取消
+                  </button>
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowPasswordForm(true)}
+                className="hvr-link mt-3 min-h-11 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4"
+              >
+                {hasPassword === false ? "设置密码" : "修改密码"}
+              </button>
+            )}
+          </div>
+
+          {/* Sign out everywhere */}
+          <div className="mt-5">
+            <p className="text-sm leading-relaxed text-[var(--dim)]">
+              在所有设备上退出登录，包括这台设备。怀疑账号在别处被登录时用这个。
+            </p>
+            {confirmLogoutAll ? (
+              <p className="mt-3 text-base leading-relaxed">
+                确定要在所有设备上退出吗？退出后需要用密码重新登录，目前暂不支持邮箱找回密码。
+                <span className="mt-2 flex flex-wrap gap-x-6">
+                  <button
+                    type="button"
+                    onClick={() => void logoutAllDevices()}
+                    className="hvr-link min-h-11 font-medium text-[var(--bad)] underline underline-offset-4"
+                  >
+                    确定全部退出
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLogoutAll(false)}
+                    className="hvr-link min-h-11 text-[var(--accent)] underline underline-offset-4"
+                  >
+                    取消
+                  </button>
+                </span>
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmLogoutAll(true)}
+                className="hvr-link mt-3 min-h-11 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4"
+              >
+                退出所有设备
+              </button>
+            )}
+          </div>
         </section>
 
         {/* Reset progress */}

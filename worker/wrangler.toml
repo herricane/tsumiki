@@ -6,9 +6,7 @@
 #   2. Apply the schema:     npm run db:schema:remote
 #   3. Set secrets (never commit them):
 #        npx wrangler secret put AUTH_SECRET
-#        # plus one mail option, see README:
-#        npx wrangler secret put OTP_WEBHOOK_URL     (and OTP_WEBHOOK_TOKEN)
-#        # or: npx wrangler secret put RESEND_API_KEY  (+ EMAIL_FROM var)
+#        # optional: OAuth / Turnstile secrets, see docs/DEPLOYMENT.md
 #   4. Build the web app:    cd ../web && npm install && npm run build
 #   5. Deploy:               npx wrangler deploy
 
@@ -32,10 +30,39 @@ database_id = "3dcfcdab-26c3-42b9-a468-49d39ec55538"
 
 [vars]
 APP_NAME = "Tsumiki · 積み木"
-# Sign-in allowlist (comma-separated). Only these addresses can log in.
-ALLOWED_EMAILS = "xu6648@gmail.com"
-# Sender for Resend delivery, if used. Uncomment and set your domain:
-# EMAIL_FROM = "Tsumiki <login@example.com>"
+# Optional Turnstile bot check: set the public site key here and the
+# secret via `wrangler secret put TURNSTILE_SECRET_KEY`. Both must be
+# set to enable; unset = disabled. See docs/DEPLOYMENT.md.
+# TURNSTILE_SITE_KEY = "0x4AAAAAAA..."
+
+
+# Abuse guard: Workers Rate Limiting bindings (free plan, per
+# Cloudflare location, approximate). D1 counters in auth.ts are the
+# second wall. Thresholds are generous for humans (PROJECT.md).
+[[ratelimits]]
+name = "LOGIN_IP_LIMITER"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[ratelimits]]
+name = "REGISTER_IP_LIMITER"
+namespace_id = "1003"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[ratelimits]]
+name = "LOGIN_LINK_IP_LIMITER"
+namespace_id = "1004"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# Daily auth-record prune (see worker scheduled handler).
+[triggers]
+crons = ["17 20 * * *"]
 
 [observability]
 enabled = true

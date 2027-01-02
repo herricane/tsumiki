@@ -1,30 +1,50 @@
-// Email one-time-code sign-in with an allowlist, plus one-time admin
-// login links as the no-mail-service fallback.
+// Email + password accounts (open registration), Google/GitHub OAuth,
+// and one-time admin login links as the no-mail-service fallback.
+// The old email one-time-code sign-in is retired: its routes answer
+// 410 Gone (see index.ts) and no code is issued or verified here.
 //
 // Security shape:
-// - Only ALLOWED_EMAILS addresses can sign in (default: the owner's).
-// - Codes/tokens/session ids are never stored raw: D1 holds
+// - Passwords: PBKDF2-HMAC-SHA256, 100k iterations, per-user salt.
+// - Tokens/session ids are never stored raw: D1 holds
 //   HMAC-SHA256(value, AUTH_SECRET) hex digests only.
-// - OTP: 6 digits, 10-minute expiry, max 5 verify attempts per code,
-//   60-second resend cooldown, 5 codes/hour/email, 20/hour/IP.
-// - Login links: 32 random bytes, single use, expiry set at creation
-//   (scripts/create-login-link.mjs, run by the deployer).
+// - Abuse guard on login/register/login-link: Workers Rate Limiting
+//   bindings (per IP / per email, per minute) plus D1 attempt records
+//   keyed by HMAC hashes of the email/IP (never raw identifiers),
+//   kept 7 days. Login failures cool down progressively per
+//   (email, IP) pair so a stranger cannot lock the owner out from
+//   elsewhere; thresholds are generous for humans (see PROJECT.md).
+// - Unknown-email logins run a dummy PBKDF2 verify so response time
+//   does not reveal whether an account exists.
+// - Optional Turnstile bot check when both keys are configured.
 // - Sessions: 32 random bytes in an HttpOnly cookie, 30 days, stored
 //   hashed in D1 so logout/revocation is a row delete.
-// - Delivery: OTP_WEBHOOK_URL (POST JSON) or Resend
-//   (RESEND_API_KEY + EMAIL_FROM). With neither configured, code
-//   requests fail with a clear error and the login link is the way in.
 
 import { all, first, run } from "./db";
 import type { Env } from "./env";
 
 export const SESSION_COOKIE = "tsumiki_session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const OTP_TTL_MS = 10 * 60 * 1000;
-const OTP_MAX_ATTEMPTS = 5;
-const OTP_COOLDOWN_MS = 60 * 1000;
-const OTP_PER_EMAIL_HOUR = 5;
-const OTP_PER_IP_HOUR = 20;
+// Abuse-guard thresholds (PROJECT.md §1): generous for humans,
+// expensive for scripts. Cooldowns apply per (email, IP) pair.
+const ATTEMPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_COOLDOWNS: Array<[failures: number, cooldownMs: number]> = [
+  [12, 15 * 60 * 1000],
+  [8, 5 * 60 * 1000],
+  [5, 60 * 1000],
+];
+const REGISTER_PER_IP_HOUR = 20;
+// Global per-email login-failure ceiling (distributed stuffing cap).
+// High enough that locking a victim out needs sustained effort, and
+// the window slides so recovery is automatic.
+const LOGIN_FAIL_PER_EMAIL_HOUR = 40;
+const MAX_SESSIONS_PER_USER = 10;
+const COMMON_PASSWORDS = new Set([
+  "12345678", "123456789", "1234567890", "password", "password1",
+  "qwerty123", "11111111", "00000000", "abc12345", "iloveyou",
+  "admin123", "letmein123", "88888888", "66666666", "a1234567",
+  "1234567a", "password123", "qwertyuiop", "1q2w3e4r", "zxcvbnm123",
+]);
 
 export interface AuthedUser {
   id: string;
@@ -34,10 +54,12 @@ export interface AuthedUser {
 export class AuthError extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string, message: string) {
+  retryAfterSec?: number;
+  constructor(status: number, code: string, message: string, retryAfterSec?: number) {
     super(message);
     this.status = status;
     this.code = code;
+    this.retryAfterSec = retryAfterSec;
   }
 }
 
@@ -76,11 +98,6 @@ function randomToken(): string {
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function randomCode(): string {
-  const n = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
-  return String(n % 1_000_000).padStart(6, "0");
 }
 
 async function getOrCreateUser(
@@ -124,6 +141,14 @@ async function createSession(
     now,
     now + SESSION_TTL_MS,
     now,
+  );
+  // Cap live sessions per account; oldest are evicted first.
+  await run(
+    env.DB,
+    `DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN
+       (SELECT token_hash FROM sessions WHERE user_id = ?
+        ORDER BY created_at DESC LIMIT ?)`,
+    userId, userId, MAX_SESSIONS_PER_USER,
   );
   const maxAge = Math.floor(SESSION_TTL_MS / 1000);
   return {
@@ -176,168 +201,14 @@ export async function logout(env: Env, request: Request): Promise<void> {
   }
 }
 
-// ---- OTP delivery ----
-async function deliverCode(env: Env, email: string, code: string): Promise<void> {
-  const app = env.APP_NAME ?? "Tsumiki · 積み木";
-  if (env.OTP_WEBHOOK_URL) {
-    const res = await fetch(env.OTP_WEBHOOK_URL, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(env.OTP_WEBHOOK_TOKEN
-          ? { authorization: `Bearer ${env.OTP_WEBHOOK_TOKEN}` }
-          : {}),
-      },
-      body: JSON.stringify({
-        to: email,
-        code,
-        expiresInMinutes: 10,
-        app,
-        subject: `${app} 登录验证码：${code}`,
-        text: `你的登录验证码是 ${code}，10 分钟内有效。如果不是你本人操作，请忽略这封邮件。`,
-      }),
-    });
-    if (!res.ok) throw new Error(`webhook ${res.status}`);
-    return;
-  }
-  if (env.RESEND_API_KEY && env.EMAIL_FROM) {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${env.RESEND_API_KEY}`,
-      },
-      body: JSON.stringify({
-        from: env.EMAIL_FROM,
-        to: [email],
-        subject: `${app} 登录验证码：${code}`,
-        text: `你的登录验证码是 ${code}，10 分钟内有效。如果不是你本人操作，请忽略这封邮件。`,
-      }),
-    });
-    if (!res.ok) throw new Error(`resend ${res.status}`);
-    return;
-  }
-  throw new AuthError(
-    503,
-    "email_not_configured",
-    "服务端尚未配置邮件发送，暂时无法发送验证码。请使用管理员登录链接，或联系部署者配置邮件服务。",
-  );
-}
-
-export async function requestOtp(
-  env: Env,
-  request: Request,
-  rawEmail: string,
-): Promise<{ ok: true }> {
-  const secret = requireSecret(env);
-  const email = rawEmail.trim().toLowerCase();
-  // Generic success for non-allowlisted addresses: no code is created
-  // or sent, and the response does not reveal the allowlist.
-
-  const now = Date.now();
-  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const ipHash = await hmacHex(secret, `ip:${ip}`);
-
-  const emailCount = await first<{ n: number; last: number | null }>(
-    env.DB,
-    "SELECT COUNT(*) AS n, MAX(created_at) AS last FROM otp_codes WHERE email = ? AND created_at > ?",
-    email,
-    now - 60 * 60 * 1000,
-  );
-  const ipRow = await first<{ n: number }>(
-    env.DB,
-    "SELECT COUNT(*) AS n FROM otp_codes WHERE ip_hash = ? AND created_at > ?",
-    ipHash,
-    now - 60 * 60 * 1000,
-  );
-  const ipCount = ipRow?.n ?? 0;
-  if (emailCount?.last && now - emailCount.last < OTP_COOLDOWN_MS) {
-    throw new AuthError(429, "otp_cooldown", "验证码发送太频繁，请 1 分钟后再试。");
-  }
-  if ((emailCount?.n ?? 0) >= OTP_PER_EMAIL_HOUR || ipCount >= OTP_PER_IP_HOUR) {
-    throw new AuthError(429, "otp_rate_limited", "验证码请求次数过多，请稍后再试。");
-  }
-
-  const code = randomCode();
-  await run(
-    env.DB,
-    "INSERT INTO otp_codes (email, code_hash, ip_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-    email,
-    await hmacHex(secret, `otp:${email}:${code}`),
-    ipHash,
-    now,
-    now + OTP_TTL_MS,
-  );
-  try {
-    await deliverCode(env, email, code);
-  } catch (e) {
-    // A code that was never delivered should not count against limits
-    // or be guessable: remove it before surfacing the failure.
-    await run(
-      env.DB,
-      "DELETE FROM otp_codes WHERE email = ? AND created_at = ?",
-      email,
-      now,
-    );
-    if (e instanceof AuthError) throw e;
-    throw new AuthError(502, "email_send_failed", "验证码发送失败，请稍后重试。");
-  }
-  return { ok: true };
-}
-
-export async function verifyOtp(
-  env: Env,
-  rawEmail: string,
-  code: string,
-): Promise<{ user: AuthedUser; cookie: string }> {
-  const secret = requireSecret(env);
-  const email = rawEmail.trim().toLowerCase();
-  const invalid = () =>
-    new AuthError(401, "invalid_code", "验证码不正确或已过期，请重新获取。");
-
-  const row = await first<{
-    id: number;
-    code_hash: string;
-    expires_at: number;
-    attempts: number;
-    consumed_at: number | null;
-  }>(
-    env.DB,
-    `SELECT id, code_hash, expires_at, attempts, consumed_at
-       FROM otp_codes WHERE email = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
-    email,
-  );
-  if (!row || row.consumed_at !== null || row.expires_at <= Date.now()) {
-    throw invalid();
-  }
-  if (row.attempts >= OTP_MAX_ATTEMPTS) {
-    throw new AuthError(429, "otp_too_many_attempts", "尝试次数过多，请重新获取验证码。");
-  }
-  const expected = await hmacHex(secret, `otp:${email}:${code.trim()}`);
-  if (expected !== row.code_hash) {
-    await run(
-      env.DB,
-      "UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?",
-      row.id,
-    );
-    throw invalid();
-  }
-  await run(
-    env.DB,
-    "UPDATE otp_codes SET consumed_at = ? WHERE id = ?",
-    Date.now(),
-    row.id,
-  );
-  const user = await getOrCreateUser(env, email);
-  const { cookie } = await createSession(env, user.id);
-  return { user, cookie };
-}
-
 export async function useLoginLink(
   env: Env,
+  request: Request,
   token: string,
 ): Promise<{ user: AuthedUser; cookie: string }> {
   const secret = requireSecret(env);
+  await ensureAuthSchema(env);
+  await guardRateLimit(env, request, "login_link");
   const invalid = () =>
     new AuthError(401, "invalid_link", "登录链接无效或已过期，请重新获取。");
   if (!token) throw invalid();
@@ -382,6 +253,27 @@ async function ensureAuthSchema(env: Env): Promise<void> {
     provider TEXT NOT NULL, provider_user_id TEXT NOT NULL,
     user_id TEXT NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL,
     PRIMARY KEY (provider, provider_user_id))`).run();
+  // Abuse-guard records. Identifiers are HMAC hashes only (email/IP),
+  // never raw values; rows older than the retention window are pruned
+  // opportunistically on write.
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS auth_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    identifier_hash TEXT NOT NULL,
+    ip_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL)`).run();
+  await env.DB.prepare(
+    "CREATE INDEX IF NOT EXISTS idx_auth_attempts_kind_id_time ON auth_attempts(kind, identifier_hash, created_at)",
+  ).run();
+  await env.DB.prepare(
+    "CREATE INDEX IF NOT EXISTS idx_auth_attempts_ip_time ON auth_attempts(ip_hash, created_at)",
+  ).run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS login_failures (
+    pair_hash TEXT PRIMARY KEY,
+    fail_count INTEGER NOT NULL DEFAULT 0,
+    window_start INTEGER NOT NULL,
+    locked_until INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL)`).run();
   migrated = true;
 }
 function b64(bytes: Uint8Array): string {
@@ -405,33 +297,388 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
   for (let i = 0; i < Math.min(got.length, hashB64.length); i++) diff |= got.charCodeAt(i) ^ hashB64.charCodeAt(i);
   return diff === 0;
 }
-export async function register(env: Env, rawEmail: string, password: string) {
+
+// ---- Abuse guard: rate limits, login cooldown, Turnstile ----
+// Identifiers are only ever stored/compared as HMAC hashes.
+function clientIp(request: Request): string {
+  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+  // IPv6: key on the /64 prefix so rotating addresses inside one
+  // allocation cannot mint fresh rate-limit buckets.
+  if (ip.includes(":")) {
+    const parts = ip.split(":");
+    return parts.slice(0, 4).join(":") + "::/64";
+  }
+  return ip;
+}
+
+async function identifierHash(env: Env, kind: string, value: string): Promise<string> {
+  return hmacHex(requireSecret(env), `${kind}:${value}`);
+}
+
+async function recordAttempt(
+  env: Env,
+  kind: string,
+  identifierHashValue: string,
+  ipHash: string,
+): Promise<void> {
+  const now = Date.now();
+  try {
+    await run(
+      env.DB,
+      "INSERT INTO auth_attempts (kind, identifier_hash, ip_hash, created_at) VALUES (?, ?, ?, ?)",
+      kind,
+      identifierHashValue,
+      ipHash,
+      now,
+    );
+  } catch (e) {
+    // Audit writes are fail-open: exhausting D1 write quota must not
+    // by itself take login down (session writes still gate success).
+    console.warn("auth attempt record failed", e);
+    return;
+  }
+  // Retention prune (7 days) is probabilistic (~1/50 writes) plus a
+  // daily Cron Trigger, so anonymous traffic cannot amplify D1
+  // writes with a DELETE pair on every request.
+  if (crypto.getRandomValues(new Uint8Array(1))[0]! < 5) {
+    await pruneAuthRecords(env);
+  }
+}
+
+/** Daily Cron Trigger + probabilistic prune share this. */
+export async function pruneAuthRecords(env: Env): Promise<void> {
+  await ensureAuthSchema(env);
+  const cutoff = Date.now() - ATTEMPT_RETENTION_MS;
+  // Bounded batches so cleanup itself cannot spike write quota.
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM auth_attempts WHERE id IN (SELECT id FROM auth_attempts WHERE created_at < ? LIMIT 1000)").bind(cutoff),
+    env.DB.prepare("DELETE FROM login_failures WHERE pair_hash IN (SELECT pair_hash FROM login_failures WHERE updated_at < ? LIMIT 1000)").bind(cutoff),
+    env.DB.prepare("DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at <= ? LIMIT 1000)").bind(Date.now()),
+    env.DB.prepare("DELETE FROM otp_codes WHERE id IN (SELECT id FROM otp_codes WHERE expires_at < ? LIMIT 1000)").bind(cutoff),
+    env.DB.prepare("DELETE FROM login_tokens WHERE token_hash IN (SELECT token_hash FROM login_tokens WHERE expires_at < ? LIMIT 1000)").bind(cutoff),
+  ]);
+}
+
+async function countAttempts(
+  env: Env,
+  kind: string,
+  column: "identifier_hash" | "ip_hash",
+  hash: string,
+  sinceMs: number,
+): Promise<number> {
+  const row = await first<{ n: number }>(
+    env.DB,
+    `SELECT COUNT(*) AS n FROM auth_attempts WHERE kind = ? AND ${column} = ? AND created_at > ?`,
+    kind,
+    hash,
+    Date.now() - sinceMs,
+  );
+  return row?.n ?? 0;
+}
+
+function tooMany(message: string, retryAfterSec = 60): AuthError {
+  return new AuthError(429, "rate_limited", message, retryAfterSec);
+}
+
+/**
+ * Coarse per-minute limits via Workers Rate Limiting bindings.
+ * Bindings are optional (local/self-hosted runs may lack them);
+ * D1 counters below still apply. Keys are hashes, never raw email/IP.
+ */
+async function guardRateLimit(
+  env: Env,
+  request: Request,
+  kind: "login" | "register" | "login_link",
+  email?: string,
+): Promise<{ ipHash: string; emailHash: string | null }> {
+  const ipHash = await identifierHash(env, "ip", clientIp(request));
+  const emailHash = email ? await identifierHash(env, "email", email) : null;
+  // NOTE: no per-email pre-auth limiter. Counting every attempt
+  // against the email key would let anyone lock the account owner
+  // out by flooding their address; email-level abuse is capped by
+  // the D1 failure ceiling in loginPassword instead.
+  const checks: Array<[RateLimit | undefined, string]> =
+    kind === "login"
+      ? [[env.LOGIN_IP_LIMITER, `ip:${ipHash}`]]
+      : kind === "register"
+        ? [[env.REGISTER_IP_LIMITER, `ip:${ipHash}`]]
+        : [[env.LOGIN_LINK_IP_LIMITER, `ip:${ipHash}`]];
+  for (const [limiter, key] of checks) {
+    if (!limiter) {
+      const host = new URL(request.url).hostname;
+      if (host !== "localhost" && host !== "127.0.0.1") {
+        console.warn(`rate limit binding missing for ${kind}; D1 wall only`);
+      }
+      continue;
+    }
+    const { success } = await limiter.limit({ key });
+    if (!success) throw tooMany("操作太频繁，请稍等一分钟再试。");
+  }
+  return { ipHash, emailHash };
+}
+
+/**
+ * Optional Turnstile verification. Disabled unless BOTH the public
+ * site key (var) and the secret key are configured, so production
+ * without keys behaves exactly as before.
+ */
+async function verifyTurnstile(
+  env: Env,
+  request: Request,
+  token: string | undefined,
+): Promise<void> {
+  if (!env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY) return;
+  if (!token) {
+    throw new AuthError(400, "turnstile_required", "请先完成人机验证。");
+  }
+  interface Siteverify { success?: boolean; hostname?: string; "error-codes"?: string[] }
+  let data: Siteverify | null = null;
+  try {
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      signal: AbortSignal.timeout(5000),
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        secret: env.TURNSTILE_SECRET_KEY,
+        response: token,
+        // siteverify rejects a non-IP remoteip; omit when unknown
+        // (local dev has no cf-connecting-ip header).
+        ...(clientIp(request) !== "unknown"
+          ? { remoteip: clientIp(request) }
+          : {}),
+      }),
+    });
+    data = (await res.json().catch(() => null)) as Siteverify | null;
+  } catch (e) {
+    console.warn("turnstile siteverify unreachable", e);
+    data = null;
+  }
+  if (!data) {
+    // Upstream unreachable: fail closed, but say it is temporary
+    // (503) rather than blaming the user (400).
+    throw new AuthError(503, "turnstile_unavailable", "人机验证服务暂时不可用，请稍后重试。");
+  }
+  // Official test secrets answer with hostname "example.com"; accept
+  // that only on localhost so a misconfigured production secret can
+  // never become a bypass.
+  const reqHost = new URL(request.url).hostname;
+  const isLocalTest =
+    env.TURNSTILE_SECRET_KEY === "1x0000000000000000000000000000000AA" &&
+    (reqHost === "localhost" || reqHost === "127.0.0.1");
+  const hostOk = isLocalTest || !data.hostname || data.hostname === reqHost;
+  if (!data.success || !hostOk) {
+    console.warn("turnstile verify failed", data["error-codes"] ?? "no-response");
+    throw new AuthError(400, "turnstile_failed", "人机验证未通过，请重试。");
+  }
+}
+
+export function turnstileSiteKey(env: Env): string | null {
+  return env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY
+    ? env.TURNSTILE_SITE_KEY
+    : null;
+}
+
+// Login-failure cooldown, keyed by the (email, IP) pair hash.
+async function checkLoginCooldown(env: Env, pairHash: string): Promise<void> {
+  const row = await first<{ locked_until: number }>(
+    env.DB,
+    "SELECT locked_until FROM login_failures WHERE pair_hash = ?",
+    pairHash,
+  );
+  const remaining = (row?.locked_until ?? 0) - Date.now();
+  if (remaining > 0) {
+    const minutes = Math.max(1, Math.ceil(remaining / 60000));
+    throw tooMany(`登录失败次数较多，请 ${minutes} 分钟后再试。`, Math.ceil(remaining / 1000));
+  }
+}
+
+async function noteLoginFailure(env: Env, pairHash: string): Promise<void> {
+  const now = Date.now();
+  const row = await first<{ fail_count: number; window_start: number }>(
+    env.DB,
+    "SELECT fail_count, window_start FROM login_failures WHERE pair_hash = ?",
+    pairHash,
+  );
+  const inWindow = row && now - row.window_start < LOGIN_FAIL_WINDOW_MS;
+  const count = inWindow ? row.fail_count + 1 : 1;
+  const windowStart = inWindow ? row.window_start : now;
+  const cooldown = LOGIN_COOLDOWNS.find(([n]) => count >= n)?.[1] ?? 0;
+  await run(
+    env.DB,
+    `INSERT INTO login_failures (pair_hash, fail_count, window_start, locked_until, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(pair_hash) DO UPDATE SET
+       fail_count = excluded.fail_count,
+       window_start = excluded.window_start,
+       locked_until = excluded.locked_until,
+       updated_at = excluded.updated_at`,
+    pairHash,
+    count,
+    windowStart,
+    cooldown ? now + cooldown : 0,
+    now,
+  );
+}
+
+async function clearLoginFailures(env: Env, pairHash: string): Promise<void> {
+  await run(env.DB, "DELETE FROM login_failures WHERE pair_hash = ?", pairHash);
+}
+
+// Fixed dummy hash so unknown-email logins pay the same PBKDF2 cost
+// as real ones (no timing oracle for account existence).
+const DUMMY_PASSWORD_HASH =
+  "pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+export async function register(
+  env: Env,
+  request: Request,
+  rawEmail: string,
+  password: string,
+  turnstileToken?: string,
+) {
   await ensureAuthSchema(env);
   const email = rawEmail.trim().toLowerCase();
   if (password.length < 8) throw new AuthError(400, "weak_password", "密码至少 8 位。");
+  if (COMMON_PASSWORDS.has(password.toLowerCase()) || password.toLowerCase() === email.split("@")[0]) {
+    throw new AuthError(400, "weak_password", "这个密码太常见了，请换一个。");
+  }
+  const { ipHash, emailHash } = await guardRateLimit(env, request, "register", email);
+  await verifyTurnstile(env, request, turnstileToken);
   const existing = await first<AuthedUser & { password_hash: string | null }>(env.DB, "SELECT id,email,password_hash FROM users WHERE email=?", email);
+  // Existing-email conflicts answer 409 without consuming any quota,
+  // so nobody can burn a victim's registration allowance.
+  if (existing?.password_hash) {
+    throw new AuthError(409, "email_taken", "该邮箱已注册，请直接登录。");
+  }
+  // D1 second wall: successful registrations per IP per hour
+  // (shared-NAT friendly; scripts still hit the per-minute binding).
+  const ipCount = await countAttempts(env, "register", "ip_hash", ipHash, 60 * 60 * 1000);
+  if (ipCount >= REGISTER_PER_IP_HOUR) {
+    throw tooMany("注册太频繁，请稍后再试。", 3600);
+  }
   const hash = await hashPassword(password);
   let user: AuthedUser;
   if (existing) {
-    if (existing.password_hash) throw new AuthError(409, "email_taken", "该邮箱已注册，请直接登录。");
     await run(env.DB, "UPDATE users SET password_hash=? WHERE id=? AND password_hash IS NULL", hash, existing.id);
     user = { id: existing.id, email };
   } else {
     user = { id: crypto.randomUUID(), email };
     await run(env.DB, "INSERT INTO users (id,email,created_at,password_hash) VALUES (?,?,?,?)", user.id, email, Date.now(), hash);
   }
+  await recordAttempt(env, "register", emailHash!, ipHash);
   const { cookie } = await createSession(env, user.id);
   return { user, cookie };
 }
-export async function loginPassword(env: Env, rawEmail: string, password: string) {
+export async function loginPassword(
+  env: Env,
+  request: Request,
+  rawEmail: string,
+  password: string,
+  turnstileToken?: string,
+) {
   await ensureAuthSchema(env);
   const email = rawEmail.trim().toLowerCase();
+  const { ipHash, emailHash } = await guardRateLimit(env, request, "login", email);
+  await verifyTurnstile(env, request, turnstileToken);
+  const pairHash = await identifierHash(env, "login-pair", `${emailHash}:${ipHash}`);
+  await checkLoginCooldown(env, pairHash);
+  // Distributed-stuffing ceiling: only trips when failures come
+  // from many distinct IPs, so one attacker cannot lock the owner
+  // out (their own pair cooldown already throttles a single IP).
+  const emailFailRow = await first<{ n: number; ips: number }>(
+    env.DB,
+    `SELECT COUNT(*) AS n, COUNT(DISTINCT ip_hash) AS ips FROM auth_attempts
+      WHERE kind = 'login_fail' AND identifier_hash = ? AND created_at > ?`,
+    emailHash!,
+    Date.now() - 60 * 60 * 1000,
+  );
+  if ((emailFailRow?.n ?? 0) >= LOGIN_FAIL_PER_EMAIL_HOUR && (emailFailRow?.ips ?? 0) >= 5) {
+    throw tooMany("该账号登录失败次数较多，请稍后再试。", 600);
+  }
   const row = await first<AuthedUser & { password_hash: string | null }>(env.DB, "SELECT id,email,password_hash FROM users WHERE email=?", email);
-  if (!row?.password_hash || !(await verifyPassword(password, row.password_hash))) {
+  // Always pay the PBKDF2 cost, account or not (timing equalization).
+  const ok = await verifyPassword(password, row?.password_hash ?? DUMMY_PASSWORD_HASH);
+  if (!row?.password_hash || !ok) {
+    await noteLoginFailure(env, pairHash);
+    await recordAttempt(env, "login_fail", emailHash!, ipHash);
     throw new AuthError(401, "invalid_credentials", "邮箱或密码不正确。");
   }
+  await clearLoginFailures(env, pairHash);
   const { cookie } = await createSession(env, row.id);
   return { user: { id: row.id, email: row.email }, cookie };
+}
+
+// ---- Account security: change/set password, revoke sessions ----
+// What the settings page needs to render the right form.
+export async function accountSecurity(env: Env, user: AuthedUser) {
+  await ensureAuthSchema(env);
+  const row = await first<{ password_hash: string | null }>(
+    env.DB, "SELECT password_hash FROM users WHERE id=?", user.id);
+  const oauth = await all<{ provider: string }>(
+    env.DB, "SELECT provider FROM oauth_accounts WHERE user_id=?", user.id);
+  return {
+    email: user.email,
+    hasPassword: Boolean(row?.password_hash),
+    oauthProviders: oauth.map((o) => o.provider),
+  };
+}
+
+/**
+ * Change password (current password required), or set a first
+ * password for OAuth-only accounts (no current password exists).
+ * Other sessions are revoked; the current session stays signed in.
+ */
+export async function changePassword(
+  env: Env,
+  request: Request,
+  user: AuthedUser,
+  input: { currentPassword?: string; newPassword: string },
+): Promise<{ ok: true; hadPassword: boolean; cookie: string }> {
+  await ensureAuthSchema(env);
+  const row = await first<{ password_hash: string | null }>(
+    env.DB, "SELECT password_hash FROM users WHERE id=?", user.id);
+  if (!row) throw new AuthError(404, "user_not_found", "账号不存在。");
+  if (input.newPassword.length < 8) {
+    throw new AuthError(400, "weak_password", "新密码至少 8 位。");
+  }
+  if (COMMON_PASSWORDS.has(input.newPassword.toLowerCase())) {
+    throw new AuthError(400, "weak_password", "这个密码太常见了，请换一个。");
+  }
+  if (!row.password_hash) {
+    // Setting a first password turns a possibly-stolen session into
+    // permanent control, so require a fresh sign-in (<= 30 min).
+    const token = sessionTokenFrom(request);
+    const sess = token && env.AUTH_SECRET
+      ? await first<{ created_at: number }>(
+          env.DB, "SELECT created_at FROM sessions WHERE token_hash=?",
+          await hmacHex(env.AUTH_SECRET, `session:${token}`))
+      : null;
+    if (!sess || Date.now() - sess.created_at > 30 * 60 * 1000) {
+      throw new AuthError(401, "reauth_required", "为安全起见，请重新登录后再设置密码。");
+    }
+  }
+  if (row.password_hash) {
+    if (!input.currentPassword || !(await verifyPassword(input.currentPassword, row.password_hash))) {
+      throw new AuthError(401, "invalid_credentials", "当前密码不正确。");
+    }
+    if (await verifyPassword(input.newPassword, row.password_hash)) {
+      throw new AuthError(400, "same_password", "新密码不能与当前密码相同。");
+    }
+  }
+  await run(env.DB, "UPDATE users SET password_hash=? WHERE id=?",
+    await hashPassword(input.newPassword), user.id);
+  // Revoke ALL sessions (including this one) and rotate: issue a
+  // fresh session cookie so any copied old cookie dies here.
+  await run(env.DB, "DELETE FROM sessions WHERE user_id=?", user.id);
+  const { cookie } = await createSession(env, user.id);
+  return { ok: true, hadPassword: Boolean(row.password_hash), cookie };
+}
+
+/** Sign out everywhere: revoke all sessions for the account. */
+export async function logoutAll(env: Env, user: AuthedUser): Promise<{ ok: true }> {
+  await ensureAuthSchema(env);
+  await run(env.DB, "DELETE FROM sessions WHERE user_id=?", user.id);
+  return { ok: true };
 }
 
 // ---- Self-service data export & account deletion (settings page) ----

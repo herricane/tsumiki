@@ -1,11 +1,13 @@
 // Sign-in gate for the standalone build. Nothing of the course UI
 // renders until /api/auth/me confirms a session: signed-out visitors
-// see only this page. Sign-in is an email one-time code (allowlisted
-// addresses only, enforced by the Worker), or a one-time admin login
-// link (?token=… in the URL, confirmed with a button press so mail
-// scanners prefetching the link cannot burn it).
+// see only this page. Sign-in is email + password (open registration),
+// optional Google/GitHub OAuth, or a one-time admin login link
+// (?token=… in the URL, confirmed with a button press so mail
+// scanners prefetching the link cannot burn it). When the Worker has
+// Turnstile keys configured, /api/auth/providers returns a site key
+// and the login/register form shows the bot-check widget.
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiGet, apiPost } from "./api";
 import { HomeIcon } from "./icons";
 import {
@@ -143,6 +145,63 @@ function Landing({ go }: { go: (v: View) => void }) {
   );
 }
 
+
+// Optional Turnstile bot check. Rendered only when the Worker
+// reports a site key; without keys this component never mounts and
+// the form behaves exactly as before.
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+      reset: (id?: string) => void;
+      remove: (id?: string) => void;
+    };
+  }
+}
+
+function TurnstileWidget({
+  siteKey,
+  onToken,
+}: {
+  siteKey: string;
+  onToken: (token: string) => void;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const widgetId = useRef<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const render = () => {
+      if (cancelled || !boxRef.current || !window.turnstile || widgetId.current) return;
+      widgetId.current = window.turnstile.render(boxRef.current, {
+        sitekey: siteKey,
+        theme: "auto",
+        callback: (token: string) => onToken(token),
+        "expired-callback": () => onToken(""),
+        "error-callback": () => onToken(""),
+      });
+    };
+    if (window.turnstile) {
+      render();
+    } else {
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onload = render;
+      document.head.appendChild(script);
+    }
+    return () => {
+      cancelled = true;
+      if (widgetId.current && window.turnstile) {
+        window.turnstile.remove(widgetId.current);
+        widgetId.current = null;
+      }
+    };
+    // onToken is stable enough (setState); re-render only per site key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteKey]);
+  return <div ref={boxRef} className="mt-5" aria-label="人机验证" />;
+}
+
 function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: (v: View) => void }) {
   const [token] = useState(() =>
     new URLSearchParams(window.location.search).get("token"),
@@ -150,8 +209,9 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"login" | "register">(initialMode);
-  const [providers, setProviders] = useState<{google:boolean;github:boolean}>({google:false,github:false});
-  useEffect(() => { apiGet<{google:boolean;github:boolean}>("/api/auth/providers").then(setProviders).catch(()=>{}); }, []);
+  const [providers, setProviders] = useState<{google:boolean;github:boolean;turnstileSiteKey:string|null}>({google:false,github:false,turnstileSiteKey:null});
+  const [turnstileToken, setTurnstileToken] = useState("");
+  useEffect(() => { apiGet<{google:boolean;github:boolean;turnstileSiteKey:string|null}>("/api/auth/providers").then(setProviders).catch(()=>{}); }, []);
   const [busy, setBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
@@ -164,6 +224,8 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
       await fn();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "出了点问题，请稍后重试。");
+      setTurnstileToken("");
+      window.turnstile?.reset();
     } finally {
       setBusy(false);
     }
@@ -175,9 +237,14 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
       setError("请先阅读并同意《用户协议》和《隐私政策》。");
       return;
     }
+    if (providers.turnstileSiteKey && !turnstileToken) {
+      setError("请先完成人机验证。");
+      return;
+    }
     void run(async () => {
       await apiPost(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
         email: email.trim(), password,
+        ...(providers.turnstileSiteKey ? { turnstileToken } : {}),
       });
       rememberAuth(email);
       window.location.reload();
@@ -208,6 +275,7 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
         </h1>
         <p className="mt-3 text-base leading-relaxed text-[var(--dim)]">
           用邮箱注册登录，学习进度在手机和电脑之间同步。
+          {mode === "register" && "目前暂不支持邮箱找回密码，请妥善保存你的密码。"}
         </p>
 
         {token ? (
@@ -249,6 +317,9 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
                 《<a href="/privacy" target="_blank" rel="noreferrer" className="text-[var(--accent)] underline underline-offset-4">隐私政策</a>》
               </p>
             </div>
+          )}
+          {providers.turnstileSiteKey && (
+            <TurnstileWidget siteKey={providers.turnstileSiteKey} onToken={setTurnstileToken} />
           )}
           <button type="submit" disabled={busy || (mode === "register" && !agreed)} className={primaryClass}>
             {busy ? "请稍候…" : mode === "register" ? "注册并登录" : "登录"}

@@ -128,9 +128,13 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 - 任意邮箱可注册；密码以 PBKDF2-HMAC-SHA256（10 万次迭代、每用户独立盐）哈希存储，不存明文。已导入种子进度但未设密码的账号，用同邮箱注册即认领关联。
 - Google / GitHub OAuth 授权码流程，state cookie 防 CSRF；仅接受已验证邮箱，同邮箱自动关联同一账号。
 - 会话 cookie `HttpOnly; Secure; SameSite=Lax`，30 天；服务端只存 token 的 HMAC 哈希，退出登录即删行撤销。
-- 一次性登录链接同理只存哈希，单次使用。
+- 一次性登录链接同理只存哈希，单次使用。旧邮箱验证码登录已停用，`/api/auth/request-otp` 与 `/api/auth/verify-otp` 返回 410。
 - 未登录只显示登录页；全部进度接口要求会话，且每个查询按 `user_id` 隔离。
-- 修改类请求校验 `Origin` 同源（CSRF 防护）。
+- 修改类请求校验 `Origin` 同源与 `Sec-Fetch-Site`（CSRF 防护）。
+- **防刷（免费档双墙）**：Workers Rate Limiting binding 粗限流——登录 60 次/分钟/IP、注册 10 次/分钟/IP、登录链接 10 次/分钟/IP（按机房近似计数，key 为标识符的 HMAC 哈希）；D1 第二道墙——登录失败按 (邮箱, IP) 对渐进冷却（15 分钟窗口内失败 5 次冷却 1 分钟、8 次 5 分钟、12 次 15 分钟，成功清零）、单邮箱失败 40 次/小时且来自 ≥5 个不同 IP 才触发上限（防单 IP 锁死真用户）、成功注册 20 次/小时/IP。故意不设「按邮箱计全部尝试」的限流，避免他人拿你的邮箱刷请求把你锁在门外；已注册邮箱的注册冲突返回 409 且不消耗配额。尝试记录只存邮箱/IP 的密钥哈希，保留 7 天（每日 Cron Trigger 清理）。不存在的账号登录同样跑 PBKDF2 等时校验，错误信息统一。常见弱口令（top 列表与邮箱前缀）注册/改密时拒绝。429 响应带 `Retry-After`。
+- **Turnstile 人机验证（可选，默认关）**：在 Cloudflare 控制台 Turnstile 新建 widget（主机名填站点域名），把公开 site key 写进 `wrangler.toml` 的 `[vars] TURNSTILE_SITE_KEY`，secret 用 `npx wrangler secret put TURNSTILE_SECRET_KEY` 设置；两者都配才启用，登录/注册页出现验证框，后端校验通过才放行。验证服务不可达时返回 503 临时拒绝（fail-closed）。本地可用官方测试密钥（site key `1x00000000000000000000AA`）验证路径。
+- **安全响应头**：页面带 CSP（`default-src 'self'`，仅为 Turnstile 预留 `challenges.cloudflare.com`，录音回放放行 `blob:` 媒体）、`X-Content-Type-Options`、`Referrer-Policy`、`X-Frame-Options: DENY` + `frame-ancestors 'none'`、`Permissions-Policy`（麦克风仅本站，摄像头/定位/支付关）、主机级 HSTS（无 includeSubDomains、无 preload）。API 响应带同套头（无 CSP）。
+- 设置页可改密码（须当前密码，新密码至少 8 位且不同；改后吊销全部旧会话并轮换当前会话 cookie）、为第三方登录账号设密码（须 30 分钟内新鲜登录）、退出所有设备。单账号最多保留 10 个会话。
 - 注册须勾选同意《用户协议》与《隐私政策》（站内 /terms、/privacy，未登录可直达）。
 - 设置页可自助导出数据（JSON，不含秘密）与删除账号（确认词 + 密码校验，删除全部 user_id 表行并清会话 cookie）。
 
@@ -141,12 +145,14 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 | 方法与路径 | 说明 |
 |---|---|
 | `GET /api/health` | 健康检查 |
-| `POST /api/auth/register` | 邮箱注册 `{email, password}` |
-| `POST /api/auth/login` | 邮箱密码登录 `{email, password}` |
+| `POST /api/auth/register` | 邮箱注册 `{email, password, turnstileToken?}`（限流） |
+| `POST /api/auth/login` | 邮箱密码登录 `{email, password, turnstileToken?}`（限流+失败冷却） |
 | `GET /api/auth/oauth/google` / `github` | 第三方登录跳转（`.../callback` 回调） |
 | `POST /api/auth/login-link` | 一次性链接登录 `{token}` |
 | `POST /api/auth/logout` | 退出登录 |
-| `GET /api/auth/me` | 当前用户 |
+| `POST /api/auth/logout-all` | 退出所有设备（吊销全部会话） |
+| `GET /api/auth/me` | 当前用户（含是否已设密码、第三方绑定） |
+| `POST /api/account/password` | 改/设密码 `{currentPassword?, newPassword}`，成功轮换会话 cookie |
 | `POST /api/state` | 全部进度：经验/等级/连续天数/课程状态/错题数/设置/成就/复习调度 |
 | `POST /api/lessons/complete` | 结算一课（经验构成、庆祝事件） |
 | `POST /api/lessons/skip` / `skip-to` | 跳过一课 / 跳到某一课 |
@@ -176,3 +182,8 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 ### 用 Workers Builds 从 GitHub 自动部署（推荐）
 
 在 Cloudflare 控制台 Workers & Pages → tsumiki → Settings → Build 里连接本仓库，构建命令 `npm run build`、部署命令 `npm run deploy`。之后每次推送到 `main` 自动上线。`AUTH_SECRET` 用 `wrangler secret put AUTH_SECRET` 设置一次即可，后续部署会保留。
+
+## 备份与监控（运维）
+
+- **备份**：每日由运维侧定时任务把 D1 全表导出到私有目录（不在本仓库），生成 SQLite + SQL 两种格式并做完整性与行数校验，保留最近 14 份。恢复：新建 D1 后 `npx wrangler d1 execute <db> --remote --file=<backup>.sql`。备份含密码/会话哈希，切勿公开。
+- **监控**：定时健康检查（`/api/health` + 首页），异常才告警；每日备份时顺带记录 Workers 请求量与 D1 读写行数（GraphQL Analytics），对照免费额度（Workers 10 万请求/天、D1 500 万行读/10 万行写/天）观察，接近上限时告警。

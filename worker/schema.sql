@@ -35,9 +35,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 
--- Email one-time codes. Only the HMAC hash of the code is stored;
--- codes expire in 10 minutes and allow at most 5 verify attempts.
--- ip_hash (HMAC of the client IP) backs per-IP rate limiting.
+-- Legacy email one-time codes (sign-in retired, routes answer 410).
+-- Table kept so account deletion can clean old rows.
 CREATE TABLE IF NOT EXISTS otp_codes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   email TEXT NOT NULL,
@@ -176,4 +175,28 @@ CREATE TABLE IF NOT EXISTS unit_tests (
   last_total INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, unit_id)
+);
+
+-- Abuse-guard attempt records (login failures, registrations).
+-- Identifiers are HMAC hashes of email/IP, never raw values;
+-- rows are pruned after 7 days.
+CREATE TABLE IF NOT EXISTS auth_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  identifier_hash TEXT NOT NULL,
+  ip_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_auth_attempts_kind_id_time
+  ON auth_attempts(kind, identifier_hash, created_at);
+CREATE INDEX IF NOT EXISTS idx_auth_attempts_ip_time
+  ON auth_attempts(ip_hash, created_at);
+
+-- Progressive login-failure cooldown per (email, IP) pair hash.
+CREATE TABLE IF NOT EXISTS login_failures (
+  pair_hash TEXT PRIMARY KEY,
+  fail_count INTEGER NOT NULL DEFAULT 0,
+  window_start INTEGER NOT NULL,
+  locked_until INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
 );
