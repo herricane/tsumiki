@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "language": "ja",
   "ui_language": "zh-CN",
-  "source_attribution": "词汇与语法分级来自 OpenJLPT（CC BY-SA 4.0，数据源 JMdict/KANJIDIC2/Tatoeba/Jonathan Waller JLPT lists）；笔顺数据来自 KanjiVG（CC BY-SA 3.0，github.com/KanjiVG/kanjivg）。中文释义、讲解与例句由 GPT/Claude 生成并经校验。 音调数据来自 Kanjium（CC BY-SA 4.0，github.com/mifunetoshiro/kanjium）。",
+  "source_attribution": "课程数据：OpenJLPT（CC BY-SA 4.0）· KanjiVG（CC BY-SA 3.0）· Kanjium（CC BY-SA 4.0），详见仓库署名说明。",
   "notes": "每课可跳过（skippable）。问候固定短语 はじめまして/よろしくお願いします 为整句记忆，不在 OpenJLPT N5 词表内，已注明。strokes.json 与本文件配套，writing.character 为 strokes.json 的键。2027-01-01 按审计报告修订：假名课拆分（kana-04→04/04b/04c，kana-05→05/05b/05c，旧进度映射见 curriculum-notes.md）、补最小对立听辨、每课 can_do/dialogue/romaji_level、修正答案不唯一与不自然例句。2027-01-01 审计中等问题修订（v0.2.1）：kana-04-ex08/ex09、kana-05c-ex07 补齐 4 选项（kana-04c 最小对立听辨保持二选一）；罗马音干扰项规范化（づ题去掉训令式 du，拗音题 kiya/shiyu/chiyo/riya 改为平文式合法拼写 kyu/sho/cha/ryu）。 2027-01-01 扩课 v0.3.0：新增单元「基础日语②」n5-04〜n5-09（否定疑问/この・の/場所/数字时间/い形容词/动词ます形），每课6新词14题；新词音调查Kanjium（指示词/はい/いいえ人工标注）；新汉字笔顺补KanjiVG（strokes.json 167字）。 2027-01-01 扩课 v0.4.0：新增单元「基础日语③」n5-10〜n5-15（存在/位置/数量价格/な形容词/过去/愿望邀请）与「基础日语④」n5-16〜n5-21（て形/てください/许可禁止/ない形/なければ/た形经历），每课6新词12题；新词音调查Kanjium accents.txt（テレビ人工标注）。 2027-01-02 扩课 v1.0.0：新增基础日语⑤〜⑩（n5-22〜57），共66课，OpenJLPT N5 674词全覆盖；后期课每课8-21新词（主题成组），音调查Kanjium、假名词人工标注。",
   "pitch_accent": {
    "notation": "数字=音调在第几拍之后下降，0=平板型不下降；pitch_pattern 为高低模式（H高L低，按拍）",
@@ -4822,7 +4822,7 @@
   },
   {
    "id": "unit-basic",
-   "title": "基础日语①",
+   "title": "问候与判断句",
    "lessons": [
     {
      "id": "n5-01",
@@ -5967,7 +5967,7 @@
   },
   {
    "id": "unit-n5-2",
-   "title": "基础日语②",
+   "title": "提问、地点与日常动作",
    "lessons": [
     {
      "id": "n5-04",
@@ -8052,7 +8052,7 @@
   },
   {
    "id": "unit-n5-3",
-   "title": "基础日语③",
+   "title": "存在、过去与愿望",
    "lessons": [
     {
      "id": "n5-10",
@@ -10221,7 +10221,7 @@
   },
   {
    "id": "unit-n5-4",
-   "title": "基础日语④",
+   "title": "动词变形：请求与经历",
    "lessons": [
     {
      "id": "n5-16",
@@ -12392,7 +12392,7 @@
   },
   {
    "id": "unit-n5-5",
-   "title": "基础日语⑤",
+   "title": "喜好、购物与进行时",
    "lessons": [
     {
      "id": "n5-22",
@@ -15908,7 +15908,7 @@
   },
   {
    "id": "unit-n5-6",
-   "title": "基础日语⑥",
+   "title": "比较、变化与决定",
    "lessons": [
     {
      "id": "n5-28",
@@ -19387,7 +19387,7 @@
   },
   {
    "id": "unit-n5-7",
-   "title": "基础日语⑦",
+   "title": "先后、理由与推测",
    "lessons": [
     {
      "id": "n5-34",
@@ -22728,7 +22728,7 @@
   },
   {
    "id": "unit-n5-8",
-   "title": "基础日语⑧",
+   "title": "简体、连接与手段",
    "lessons": [
     {
      "id": "n5-40",
@@ -26158,7 +26158,7 @@
   },
   {
    "id": "unit-n5-9",
-   "title": "基础日语⑨",
+   "title": "方向、选择与状态",
    "lessons": [
     {
      "id": "n5-46",
@@ -29150,7 +29150,7 @@
   },
   {
    "id": "unit-n5-10",
-   "title": "基础日语⑩",
+   "title": "数字、日期与总复习",
    "lessons": [
     {
      "id": "n5-52",

@@ -21,5 +21,6 @@ authored for this project (AI-generated, then checked). The
 pre-generated Japanese audio sprite (`web/src/assets/ja-audio.mp3`)
 was synthesized for this project from the course text.
 
-The same attribution is shown in the app's footer
-(`meta.source_attribution` in `phase1.json`).
+A short form of this attribution is shown in the app's footer
+(`meta.source_attribution` in `phase1.json`); this file is the
+full attribution.

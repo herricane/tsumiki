@@ -14,7 +14,7 @@ import {
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiPost, apiGet} from "./api";
-import { HomeIcon, LogoutIcon, SettingsIcon } from "./icons";
+import { HomeIcon, LogoutIcon, NotebookIcon, SettingsIcon } from "./icons";
 import {
   UNITS,
   ALL_LESSONS,
@@ -1276,39 +1276,31 @@ function Home({
           then today's goal ring. Adjusting the goal and other
           settings happens on the settings page. */}
       <section aria-label="学习状态" className="mt-11 lg:mt-0">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[15px]">
-          <span>
-            <span className="text-[var(--dim)]">等级 </span>
-            <span className="zh-serif text-[22px] font-semibold leading-none lg:text-[28px]">
+        {/* Anchor: level as the one big number, XP beside it, the
+            progress bar as the section's main line. Icons stay
+            rationed (flame = streak concept, notebook = entry,
+            seal = achievement); pure numbers get none. Groups are
+            split by hairlines and alignment, never boxed cards. */}
+        <div className="flex items-baseline gap-x-5">
+          <p className="flex items-baseline gap-2">
+            <span aria-hidden className="h-2 w-2 shrink-0 translate-y-[-1px] bg-[var(--accent)]" />
+            <span className="text-[13px] font-medium text-[var(--dim)]">等级</span>
+            <span className="zh-serif text-[34px] font-semibold leading-none lg:text-[40px]">
               {data.level}
             </span>
-          </span>
-          <span>
-            <span className="text-[var(--dim)]">经验 </span>
-            <span className="font-semibold tabular-nums">{data.xp}</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <FlameIcon size={17} lit={data.streak > 0} />
-            <span className="text-[var(--dim)]">连续</span>
-            <span className="font-semibold tabular-nums">{data.streak}</span>
-            <span className="text-[var(--dim)]">天</span>
-          </span>
-          <span>
-            <span className="text-[var(--dim)]">已完成 </span>
-            <span className="font-semibold tabular-nums">
-              {completedCount}/{ALL_LESSONS.length}
+          </p>
+          <p className="text-[13px] text-[var(--dim)]">
+            经验{" "}
+            <span className="text-[15px] font-semibold tabular-nums text-[var(--text)]">
+              {data.xp}
             </span>
-            <span className="text-[var(--dim)]"> 课</span>
-          </span>
-          {data.bestCombo >= 3 && (
-            <span>
-              <span className="text-[var(--dim)]">最高连对 </span>
-              <span className="font-semibold tabular-nums">{data.bestCombo}</span>
-            </span>
-          )}
+          </p>
+          <p className="ml-auto text-right text-[13px] text-[var(--dim)]">
+            距 Lv.{data.level + 1} 还差 {data.nextLevelXp - data.xp} 经验
+          </p>
         </div>
         <div
-          className="mt-4 h-[3px] bg-[var(--border)]"
+          className="mt-3 h-[3px] bg-[var(--border)]"
           role="progressbar"
           aria-valuenow={Math.round(levelProgress * 100)}
           aria-valuemin={0}
@@ -1320,11 +1312,35 @@ function Home({
             style={{ width: `${Math.max(2, levelProgress * 100)}%` }}
           />
         </div>
-        <p className="mt-2 text-right text-[13px] text-[var(--dim)]">
-          距 Lv.{data.level + 1} 还差 {data.nextLevelXp - data.xp} 经验
-        </p>
 
-        <div className="mt-6 flex items-center gap-3.5">
+        <dl className="mt-5 grid grid-cols-3 gap-x-4 border-t border-[var(--border)] pt-4">
+          <div>
+            <dt className="flex items-center gap-1 text-[13px] text-[var(--dim)]">
+              <FlameIcon size={13} lit={data.streak > 0} />
+              连续天数
+            </dt>
+            <dd className="mt-1 text-[20px] font-semibold leading-none tabular-nums">
+              {data.streak}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-[var(--dim)]">已完成课程</dt>
+            <dd className="mt-1 text-[20px] font-semibold leading-none tabular-nums">
+              {completedCount}
+              <span className="text-[13px] font-normal text-[var(--dim)]">
+                /{ALL_LESSONS.length} 课
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-[var(--dim)]">最高连对</dt>
+            <dd className="mt-1 text-[20px] font-semibold leading-none tabular-nums">
+              {data.bestCombo}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="mt-5 flex items-center gap-3.5 border-t border-[var(--border)] pt-4">
           <DailyGoalRing
             size={44}
             todayXp={data.todayXp}
@@ -1352,28 +1368,37 @@ function Home({
           </div>
         </div>
         {data.knowledge.total > 0 && (
-          <p
-            className="mt-6 flex flex-wrap gap-x-5 gap-y-1 text-[15px]"
-            aria-label={`知识点共 ${data.knowledge.total} 个，已掌握 ${data.knowledge.mastered} 个，学习中 ${data.knowledge.learning} 个，待复习 ${data.knowledge.due} 个`}
-          >
-            <span className="text-[var(--dim)]">知识点</span>
-            <span>
-              <span className="text-[var(--dim)]">已掌握 </span>
-              <span className="font-semibold tabular-nums">{data.knowledge.mastered}</span>
-            </span>
-            <span>
-              <span className="text-[var(--dim)]">学习中 </span>
-              <span className="font-semibold tabular-nums">{data.knowledge.learning}</span>
-            </span>
-            <span>
-              <span className="text-[var(--dim)]">待复习 </span>
-              <span
-                className={`font-semibold tabular-nums ${data.knowledge.due > 0 ? "text-[var(--vermilion)]" : ""}`}
-              >
-                {data.knowledge.due}
-              </span>
-            </span>
-          </p>
+          <div className="mt-5 border-t border-[var(--border)] pt-4">
+            <p className="flex items-center gap-2 text-[13px] font-medium text-[var(--dim)]">
+              <span aria-hidden className="h-2 w-2 shrink-0 bg-[var(--yamabuki)]" />
+              知识点
+            </p>
+            <dl
+              className="mt-3 grid grid-cols-3 gap-x-4"
+              aria-label={`知识点共 ${data.knowledge.total} 个，已掌握 ${data.knowledge.mastered} 个，学习中 ${data.knowledge.learning} 个，待复习 ${data.knowledge.due} 个`}
+            >
+              <div>
+                <dt className="text-[13px] text-[var(--dim)]">已掌握</dt>
+                <dd className="mt-1 text-[20px] font-semibold leading-none tabular-nums">
+                  {data.knowledge.mastered}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[13px] text-[var(--dim)]">学习中</dt>
+                <dd className="mt-1 text-[20px] font-semibold leading-none tabular-nums">
+                  {data.knowledge.learning}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[13px] text-[var(--dim)]">待复习</dt>
+                <dd
+                  className={`mt-1 text-[20px] font-semibold leading-none tabular-nums ${data.knowledge.due > 0 ? "text-[var(--vermilion)]" : ""}`}
+                >
+                  {data.knowledge.due}
+                </dd>
+              </div>
+            </dl>
+          </div>
         )}
       </section>
 
@@ -1381,7 +1406,7 @@ function Home({
           Settings have their own page and entry, never mixed in. */}
       <nav
         aria-label="更多入口"
-        className="mt-4 flex flex-wrap items-center gap-x-6 lg:mt-8"
+        className="mt-5 flex flex-wrap items-center gap-x-6 border-t border-[var(--border)] pt-2 lg:mt-8"
       >
         <button
           type="button"
@@ -1389,6 +1414,7 @@ function Home({
           disabled={reviewPending || data.mistakeCount === 0}
           className="hvr-link flex min-h-11 items-center gap-1.5 text-sm font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4 disabled:text-[var(--dim)] disabled:no-underline"
         >
+          <NotebookIcon />
           复习错题
           {data.mistakeCount > 0 ? (
             <span className="font-semibold tabular-nums text-[var(--vermilion)]">
@@ -1793,7 +1819,7 @@ function Home({
 
       <footer className="mt-14 border-t border-[var(--border)] pt-5 text-sm leading-relaxed text-[var(--dim)]">
         <p>{CONTENT_ATTRIBUTION}</p>
-        <p className="mt-1">朗读为预生成的日语音频；跟读优先用浏览器语音识别（Chrome 效果最佳），不支持时自动改为录音回放自评。</p>
+        <p className="mt-1">朗读为预生成音频；跟读识别建议用 Chrome，不支持时改为录音自评。</p>
       </footer>
     </main>
   );
