@@ -254,7 +254,7 @@ body {
   }
 }
 .kana-block {
-  animation: kana-drift var(--drift-dur, 7s) ease-in-out
+  animation: kana-drift var(--drift-dur, 4.5s) ease-in-out
     var(--drift-delay, 0s) infinite alternate;
   transition: background-color 0.18s ease, color 0.18s ease,
     border-color 0.18s ease;

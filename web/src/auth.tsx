@@ -192,15 +192,15 @@ const BLOCK_HOVER = [
 // Per-block drift: small amplitudes, staggered phase/duration so the
 // column floats gently instead of bobbing in unison.
 const KANA_DRIFT = [
-  { x: 2, y: -4, dur: 6.4, delay: -0.8 },
-  { x: -3, y: -3, dur: 7.6, delay: -2.4 },
-  { x: 3, y: -5, dur: 5.8, delay: -4.1 },
-  { x: -2, y: -4, dur: 7.1, delay: -1.6 },
-  { x: 2, y: -3, dur: 6.9, delay: -5.3 },
-  { x: -3, y: -5, dur: 6.1, delay: -3.2 },
-  { x: 3, y: -4, dur: 7.9, delay: -0.4 },
-  { x: -2, y: -3, dur: 5.6, delay: -4.8 },
-  { x: 2, y: -5, dur: 7.3, delay: -2.9 },
+  { x: 3, y: -5, dur: 4.2, delay: -0.6 },
+  { x: -4, y: -4, dur: 5.0, delay: -1.8 },
+  { x: 4, y: -6, dur: 3.8, delay: -2.9 },
+  { x: -3, y: -5, dur: 4.7, delay: -1.1 },
+  { x: 3, y: -4, dur: 4.5, delay: -3.6 },
+  { x: -4, y: -6, dur: 4.0, delay: -2.2 },
+  { x: 4, y: -5, dur: 5.0, delay: -0.3 },
+  { x: -3, y: -4, dur: 3.6, delay: -3.1 },
+  { x: 3, y: -6, dur: 4.8, delay: -2.0 },
 ] as const;
 
 function Landing({ go }: { go: (v: View) => void }) {

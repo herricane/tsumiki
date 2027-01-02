@@ -1167,9 +1167,12 @@ function Home({
           >
             <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center"><NotebookIcon /></span>
             <span aria-hidden className="hidden md:inline">错题本</span>
-            {data.mistakeCount > 0 && (
-              <span aria-hidden className="font-semibold tabular-nums text-[var(--vermilion)]">{data.mistakeCount}</span>
-            )}
+            <span
+              aria-hidden
+              className={`font-semibold tabular-nums ${data.mistakeCount > 0 ? "text-[var(--vermilion)]" : "text-[var(--dim)]"}`}
+            >
+              {data.mistakeCount}
+            </span>
           </button>
           <button
             type="button"
