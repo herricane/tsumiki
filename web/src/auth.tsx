@@ -279,7 +279,6 @@ const KANA_DRIFT = [
 function Landing({ go }: { go: (v: View) => void }) {
   const [demo, setDemo] = useState(0);
   const effDemo = SITE_FEATURES.kana ? demo : 2;
-  const d = DEMOS[effDemo] ?? DEMOS[0];
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-5">
@@ -336,34 +335,49 @@ function Landing({ go }: { go: (v: View) => void }) {
               fold to a wrapped row on top. */}
           <div className="flex flex-col-reverse gap-5 lg:flex-row lg:items-stretch lg:justify-end lg:gap-6">
             <div className="block-hard w-full max-w-md rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-6 lg:self-center">
-              <p className="text-sm font-semibold text-[var(--yamabuki-text)]">{d.tag}</p>
-              <div className="mt-2">
-                {effDemo === 0 ? (
-                  <PitchDemo />
-                ) : effDemo === 2 ? (
-                  <AchievementDemo />
-                ) : (
-                  <p className="jp-serif text-[40px] font-semibold leading-tight">{d.glyph}</p>
-                )}
+              {/* All three panels share one grid cell, so the card
+                  height is always the tallest panel's — switching
+                  tabs never resizes the card (user feedback
+                  2027-01-02). Inactive panels fade/slide out. */}
+              <div className="grid">
+                {(SITE_FEATURES.kana ? [0, 1, 2] : [2]).map((i) => {
+                  const p = DEMOS[i] ?? DEMOS[0];
+                  const active = effDemo === i;
+                  return (
+                    <div key={p.tab} aria-hidden={!active} inert={!active}
+                      className={`demo-panel col-start-1 row-start-1 flex flex-col ${active ? "demo-panel-active" : "pointer-events-none"}`}>
+                      <p className="text-sm font-semibold text-[var(--yamabuki-text)]">{p.tag}</p>
+                      <div className="mt-2">
+                        {i === 0 ? (
+                          <PitchDemo />
+                        ) : i === 2 ? (
+                          <AchievementDemo />
+                        ) : (
+                          <p className="jp-serif text-[40px] font-semibold leading-tight">{p.glyph}</p>
+                        )}
+                      </div>
+                      {i !== 2 && (
+                        <ul className="mt-5 space-y-2.5">
+                          {(i === 0 ? PITCH_OPTIONS : LOOKALIKE_OPTIONS).map((o) => (
+                            <li key={o.text}
+                              className={`flex min-h-11 items-center gap-2 rounded-[4px] border px-4 py-2.5 text-base ${
+                                o.state === "ok"
+                                  ? "border-[var(--good-graphic)] bg-[var(--good-soft)] font-semibold text-[var(--good)]"
+                                  : o.state === "bad"
+                                    ? "border-[var(--bad-graphic)] bg-[var(--bad-soft)] text-[var(--bad)]"
+                                    : "border-[var(--border)]"
+                              }`}>
+                              <span aria-hidden className="w-4 shrink-0 font-bold">{o.state === "ok" ? "✓" : o.state === "bad" ? "✕" : ""}</span>
+                              {o.text}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p className="mt-auto pt-4 text-sm leading-relaxed text-[var(--dim)]">{p.note}</p>
+                    </div>
+                  );
+                })}
               </div>
-              {effDemo !== 2 && (
-                <ul className="mt-5 space-y-2.5">
-                  {(effDemo === 0 ? PITCH_OPTIONS : LOOKALIKE_OPTIONS).map((o) => (
-                    <li key={o.text}
-                      className={`flex min-h-11 items-center gap-2 rounded-[4px] border px-4 py-2.5 text-base ${
-                        o.state === "ok"
-                          ? "border-[var(--good-graphic)] bg-[var(--good-soft)] font-semibold text-[var(--good)]"
-                          : o.state === "bad"
-                            ? "border-[var(--bad-graphic)] bg-[var(--bad-soft)] text-[var(--bad)]"
-                            : "border-[var(--border)]"
-                      }`}>
-                      <span aria-hidden className="w-4 shrink-0 font-bold">{o.state === "ok" ? "✓" : o.state === "bad" ? "✕" : ""}</span>
-                      {o.text}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="mt-4 text-sm leading-relaxed text-[var(--dim)]">{d.note}</p>
               {SITE_FEATURES.kana && <div className="mt-5 flex gap-5 border-t border-[var(--border)] pt-3" role="tablist" aria-label="演示切换">
                 {DEMOS.map((t, i) => (
                   <button key={t.tab} type="button" role="tab" aria-selected={demo === i}
