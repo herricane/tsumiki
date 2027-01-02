@@ -9,6 +9,7 @@
 
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiGet, apiPost } from "./api";
+import { preloadApp } from "./app-lazy";
 import { siGithub, siGoogle } from "simple-icons";
 import { HomeIcon } from "./icons";
 const HeroWritingDemo = lazy(() =>
@@ -589,6 +590,12 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
   const [providers, setProviders] = useState<{google:boolean;github:boolean;turnstileSiteKey:string|null}>({google:false,github:false,turnstileSiteKey:null});
   const [turnstileToken, setTurnstileToken] = useState("");
   useEffect(() => { apiGet<{google:boolean;github:boolean;turnstileSiteKey:string|null}>("/api/auth/providers").then(setProviders).catch(()=>{}); }, []);
+  // Warm the signed-in app chunk while the form is being filled, so a
+  // successful sign-in does not wait on its download.
+  useEffect(() => {
+    const t = window.setTimeout(preloadApp, 800);
+    return () => window.clearTimeout(t);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");

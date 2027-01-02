@@ -1,15 +1,17 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { StrictMode } from "react";
+import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { LazyApp, preloadApp } from "./app-lazy";
 import { AuthGate } from "./auth";
 import { LegalPage } from "./legal";
+import { rememberedEmail } from "./snapshot";
 import "./theme.css";
 import { initTheme } from "./theme";
 
 initTheme();
 
-const queryClient = new QueryClient();
+// A remembered session renders the app immediately; start its chunk
+// download in parallel with the session check instead of after it.
+if (rememberedEmail()) preloadApp();
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {
@@ -18,16 +20,24 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
       {window.location.pathname === "/privacy" ? (
         <LegalPage kind="privacy" />
       ) : window.location.pathname === "/terms" ? (
         <LegalPage kind="terms" />
       ) : (
         <AuthGate>
-          <App />
+          <Suspense
+            fallback={
+              <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
+                <p className="px-4 py-20 text-center text-[var(--dim)]">
+                  正在加载…
+                </p>
+              </div>
+            }
+          >
+            <LazyApp />
+          </Suspense>
         </AuthGate>
       )}
-    </QueryClientProvider>
   </StrictMode>,
 );

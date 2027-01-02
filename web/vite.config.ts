@@ -22,7 +22,11 @@ export default defineConfig({
         // immutable /assets caching, a code-only deploy no longer makes
         // returning visitors redownload React or the 900KB course JSON.
         manualChunks(id) {
-          if (id.includes("node_modules")) return "vendor";
+          // Only React is needed by every page; other deps (react-query,
+          // lucide) belong to the lazy signed-in chunk and must not be
+          // forced into the landing page's first download.
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id))
+            return "vendor";
           if (id.endsWith("content.json") || id.endsWith("audio-manifest.json"))
             return "course-data";
           return undefined;
