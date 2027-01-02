@@ -3,9 +3,12 @@
 // travel through text-only tooling; run once after cloning, before
 // `npm run build` in web/.
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+const cfg = JSON.parse(readFileSync(new URL("../site.config.json", import.meta.url), "utf8"));
 const dir = new URL("../web/src/assets/ja-audio.mp3.b64.parts/", import.meta.url);
 const mp3 = new URL("../web/src/assets/ja-audio.mp3", import.meta.url);
-if (!existsSync(mp3)) {
+if (cfg.features?.preGeneratedAudio !== true) {
+  console.log("preGeneratedAudio off: skipping audio sprite decode");
+} else if (!existsSync(mp3)) {
   const parts = readdirSync(dir).sort();
   const b64 = parts.map((p) => readFileSync(new URL(p, dir), "utf8")).join("");
   writeFileSync(mp3, Buffer.from(b64, "base64"));

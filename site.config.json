@@ -17,6 +17,7 @@
     "strokeWriting": true,
     "pitchAccent": true,
     "falseFriendWarnings": true,
-    "kanaKeyboard": true
+    "kanaKeyboard": true,
+    "preGeneratedAudio": true
   }
 }

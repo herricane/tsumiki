@@ -1,11 +1,23 @@
 {
-  "siteName": "Exemple 法语", "siteNameShort": "Exemple", "brandGlyph": "Exemple",
-  "targetLanguage": "fr", "targetLanguageName": "法语", "uiLanguage": "zh-CN",
+  "siteName": "Exemple 法语",
+  "siteNameShort": "Exemple",
+  "brandGlyph": "Exemple",
+  "targetLanguage": "fr",
+  "targetLanguageName": "法语",
+  "uiLanguage": "zh-CN",
   "productionOrigin": "https://example.com",
   "issuesUrl": "https://github.com/you/your-repo/issues",
   "storagePrefix": "exemple:",
   "description": "为中文母语者做的互动式法语学习。没有能量限制，没有广告。",
-  "ogTitle": "Exemple — 学法语", "ogDescription": "互动式法语课程。",
+  "ogTitle": "Exemple — 学法语",
+  "ogDescription": "互动式法语课程。",
   "title": "Exemple — 法语学习",
-  "features": { "kana": false, "strokeWriting": false, "pitchAccent": false, "falseFriendWarnings": false, "kanaKeyboard": false }
+  "features": {
+    "kana": false,
+    "strokeWriting": false,
+    "pitchAccent": false,
+    "falseFriendWarnings": false,
+    "kanaKeyboard": false,
+    "preGeneratedAudio": false
+  }
 }

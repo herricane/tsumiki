@@ -1,0 +1,143 @@
+{
+  "tiers": [
+    "青铜",
+    "白银",
+    "黄金",
+    "白金",
+    "翡翠",
+    "钻石",
+    "大师",
+    "宗师",
+    "英杰"
+  ],
+  "achievements": [
+    {
+      "id": "combo",
+      "glyph": "連",
+      "name": "連勝",
+      "reading": "れんしょう",
+      "condition": "连续答对（跨轮次，答错清零）",
+      "unit": "连对"
+    },
+    {
+      "id": "streak",
+      "glyph": "継",
+      "name": "継続",
+      "reading": "けいぞく",
+      "condition": "连续学习天数（历史最长）",
+      "unit": "天"
+    },
+    {
+      "id": "xp",
+      "glyph": "精",
+      "name": "精進",
+      "reading": "しょうじん",
+      "condition": "累计经验",
+      "unit": "经验"
+    },
+    {
+      "id": "lessons",
+      "glyph": "歩",
+      "name": "歩み",
+      "reading": "あゆみ",
+      "condition": "完成课程",
+      "unit": "课"
+    },
+    {
+      "id": "perfect",
+      "glyph": "満",
+      "name": "満点",
+      "reading": "まんてん",
+      "condition": "一轮全对次数",
+      "unit": "次"
+    },
+    {
+      "id": "units",
+      "glyph": "走",
+      "name": "完走",
+      "reading": "かんそう",
+      "condition": "学完单元",
+      "unit": "个单元"
+    },
+    {
+      "id": "mistakes",
+      "glyph": "故",
+      "name": "温故",
+      "reading": "おんこ",
+      "condition": "复习答对的错题",
+      "unit": "道"
+    },
+    {
+      "id": "srs",
+      "glyph": "憶",
+      "name": "記憶",
+      "reading": "きおく",
+      "condition": "间隔复习答对知识点",
+      "unit": "个"
+    },
+    {
+      "id": "writing",
+      "glyph": "書",
+      "name": "書道",
+      "reading": "しょどう",
+      "condition": "写字练习字数",
+      "unit": "字"
+    },
+    {
+      "id": "daily-goal",
+      "glyph": "日",
+      "name": "日課",
+      "reading": "にっか",
+      "condition": "达成每日目标天数",
+      "unit": "天"
+    },
+    {
+      "id": "listen",
+      "glyph": "聴",
+      "name": "聴解",
+      "reading": "ちょうかい",
+      "condition": "听力题一次答对",
+      "unit": "道"
+    },
+    {
+      "id": "speak",
+      "glyph": "発",
+      "name": "発音",
+      "reading": "はつおん",
+      "condition": "跟读通过次数",
+      "unit": "次"
+    },
+    {
+      "id": "kanji",
+      "glyph": "漢",
+      "name": "漢字",
+      "reading": "かんじ",
+      "condition": "已掌握单词中的汉字（间隔≥30天）",
+      "unit": "个"
+    },
+    {
+      "id": "words",
+      "glyph": "単",
+      "name": "単語",
+      "reading": "たんご",
+      "condition": "已掌握单词（间隔≥30天）",
+      "unit": "个"
+    },
+    {
+      "id": "early",
+      "glyph": "早",
+      "name": "早起き",
+      "reading": "はやおき",
+      "condition": "早上 8 点前学习天数",
+      "unit": "天"
+    },
+    {
+      "id": "late",
+      "glyph": "夜",
+      "name": "夜更かし",
+      "reading": "よふかし",
+      "condition": "晚上 10 点后学习天数",
+      "unit": "天"
+    }
+  ]
+}

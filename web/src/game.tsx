@@ -1,4 +1,4 @@
-import achievementPack from "../../content/ja/achievements.json";
+import achievementPack from "./achievements-pack.json";
 import sharedAchievements from "../../shared/achievements.json";
 // Gamification presentation: the ranked achievement catalog, flame
 // icon and badge medallions. Every achievement climbs nine tiers

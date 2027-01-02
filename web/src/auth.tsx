@@ -300,8 +300,9 @@ function Landing({ go }: { go: (v: View) => void }) {
               一课一块，<br />把{SITE.targetLanguageName}搭起来。
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-[var(--dim)]">
-              {SITE_FEATURES.kana ? "从五十音到 N5 的互动课程：听说读写全覆盖、音调标注、间隔复习、段位成就。" : SITE.description}
-              没有能量限制，没有广告，只有学习、答题、升级的正反馈。
+              {SITE_FEATURES.kana
+                ? "从五十音到 N5 的互动课程：听说读写全覆盖、音调标注、间隔复习、段位成就。没有能量限制，没有广告，只有学习、答题、升级的正反馈。"
+                : SITE.description}
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-6">
               <button type="button" onClick={() => go("register")}

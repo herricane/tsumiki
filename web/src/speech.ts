@@ -13,11 +13,12 @@
 // Microphone input (recognition + recording fallback) lives in
 // speech-input.ts; this module is playback + text comparison.
 
-import spriteUrl from "./assets/ja-audio.mp3";
-import manifestJson from "./audio-manifest.json";
+import { CLIPS, SPRITE_URL } from "./audio-pack";
+import { SITE } from "./site-config";
 
-// text -> [startSec, durationSec] within the sprite.
-const CLIPS = manifestJson as unknown as Record<string, [number, number]>;
+// Generated audio pack: sprite URL + text->[start,duration] clips,
+// or null/{} when features.preGeneratedAudio is off (synth fallback).
+const spriteUrl = SPRITE_URL;
 
 type SpeechErrorListener = (message: string) => void;
 let errorListener: SpeechErrorListener | null = null;
@@ -54,6 +55,7 @@ let spriteObjectUrl: string | null = null;
 let spriteFetch: Promise<string | null> | null = null;
 
 function fetchSpriteBlob(): Promise<string | null> {
+  if (!spriteUrl) return Promise.resolve(null);
   if (spriteObjectUrl) return Promise.resolve(spriteObjectUrl);
   if (!spriteFetch) {
     spriteFetch = fetch(spriteUrl)
@@ -84,7 +86,7 @@ function finishPending(): void {
 
 function ensureAudio(): HTMLAudioElement {
   if (!audio) {
-    audio = new Audio(spriteObjectUrl ?? spriteUrl);
+    audio = new Audio(spriteObjectUrl ?? spriteUrl ?? undefined);
     audio.preload = "auto";
   }
   return audio;
@@ -95,7 +97,7 @@ function ensureAudio(): HTMLAudioElement {
 // cache header means this full download happens once per audio
 // version; later visits read it back from the HTTP cache.
 export function preloadJaAudio(): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !spriteUrl) return;
   void fetchSpriteBlob();
 }
 
@@ -103,7 +105,7 @@ export function preloadJaAudio(): void {
 // unlocks later programmatic plays (auto-played listening questions) on
 // WebViews that gate media playback per element.
 export function unlockJaAudio(): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !spriteUrl) return;
   void fetchSpriteBlob();
   if (unlocked) return;
   const el = ensureAudio();
@@ -276,7 +278,7 @@ export function stopJaAudio(): void {
 function pickJaVoice(): SpeechSynthesisVoice | null {
   if (!("speechSynthesis" in window)) return null;
   const voices = window.speechSynthesis.getVoices();
-  return voices.find((v) => v.lang.toLowerCase().startsWith("ja")) ?? null;
+  return voices.find((v) => v.lang.toLowerCase().startsWith(SITE.targetLanguage)) ?? null;
 }
 
 // Voices often load asynchronously; wait briefly for a Japanese one.
@@ -320,7 +322,7 @@ async function speakWithSynth(text: string, auto: boolean): Promise<boolean> {
   synth.resume();
   return new Promise((resolve) => {
     const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "ja-JP";
+    utter.lang = SITE.targetLanguage;
     utter.rate = 0.85;
     utter.voice = voice;
     utter.onend = () => resolve(true);

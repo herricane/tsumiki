@@ -9,6 +9,7 @@ export interface SiteFeatures {
   pitchAccent: boolean;
   falseFriendWarnings: boolean;
   kanaKeyboard: boolean;
+  preGeneratedAudio: boolean;
 }
 
 export const SITE = raw as typeof raw & { features: SiteFeatures };
