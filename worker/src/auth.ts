@@ -49,6 +49,11 @@ const COMMON_PASSWORDS = new Set([
 export interface AuthedUser {
   id: string;
   email: string;
+  // Opaque per-session epoch (truncated HMAC of the session token).
+  // The client keys its local progress snapshot by userId+epoch so a
+  // response issued for one account/session can never be persisted
+  // as another account's snapshot (audit B4). Only set by requireUser.
+  sessionEpoch?: string;
 }
 
 export class AuthError extends Error {
@@ -187,7 +192,10 @@ export async function requireUser(
   if (!row || row.expires_at <= Date.now()) {
     throw new AuthError(401, "unauthorized", "登录已过期，请重新登录。");
   }
-  return { id: row.id, email: row.email };
+  const sessionEpoch = (
+    await hmacHex(env.AUTH_SECRET, `session-epoch:${token}`)
+  ).slice(0, 24);
+  return { id: row.id, email: row.email, sessionEpoch };
 }
 
 export async function logout(env: Env, request: Request): Promise<void> {
@@ -240,8 +248,8 @@ export async function useLoginLink(
 
 // ---- Email + password & OAuth (open registration) ----
 // Passwords: PBKDF2-HMAC-SHA256, 100k iterations, per-user salt,
-// stored as pbkdf2$iterations$saltB64$hashB64. Existing seeded user
-// (no password yet) claims the account by registering the same email.
+// stored as pbkdf2$iterations$saltB64$hashB64. Registration only
+// creates new accounts; it never claims an existing one (audit B1).
 let migrated = false;
 async function ensureAuthSchema(env: Env): Promise<void> {
   if (migrated) return;
@@ -546,9 +554,18 @@ export async function register(
   await verifyTurnstile(env, request, turnstileToken);
   const existing = await first<AuthedUser & { password_hash: string | null }>(env.DB, "SELECT id,email,password_hash FROM users WHERE email=?", email);
   // Existing-email conflicts answer 409 without consuming any quota,
-  // so nobody can burn a victim's registration allowance.
-  if (existing?.password_hash) {
-    throw new AuthError(409, "email_taken", "该邮箱已注册，请直接登录。");
+  // so nobody can burn a victim's registration allowance. Registration
+  // NEVER claims an existing account (audit B1): a passwordless
+  // account (OAuth / login-link / seed) can only gain a password from
+  // an authenticated session in Settings, never by re-registering.
+  if (existing) {
+    throw new AuthError(
+      409,
+      "email_taken",
+      existing.password_hash
+        ? "该邮箱已注册，请直接登录。"
+        : "该邮箱已注册，请用原登录方式登录；如需设置密码，登录后在设置页设置。",
+    );
   }
   // D1 second wall: successful registrations per IP per hour
   // (shared-NAT friendly; scripts still hit the per-minute binding).
@@ -557,13 +574,12 @@ export async function register(
     throw tooMany("注册太频繁，请稍后再试。", 3600);
   }
   const hash = await hashPassword(password);
-  let user: AuthedUser;
-  if (existing) {
-    await run(env.DB, "UPDATE users SET password_hash=? WHERE id=? AND password_hash IS NULL", hash, existing.id);
-    user = { id: existing.id, email };
-  } else {
-    user = { id: crypto.randomUUID(), email };
+  const user: AuthedUser = { id: crypto.randomUUID(), email };
+  try {
     await run(env.DB, "INSERT INTO users (id,email,created_at,password_hash) VALUES (?,?,?,?)", user.id, email, Date.now(), hash);
+  } catch {
+    // Lost a concurrent-registration race on the unique email.
+    throw new AuthError(409, "email_taken", "该邮箱已注册，请直接登录。");
   }
   await recordAttempt(env, "register", emailHash!, ipHash);
   const { cookie } = await createSession(env, user.id);
@@ -780,18 +796,37 @@ function oauthConfig(env: Env, p: OAuthProvider) {
 export function oauthProviders(env: Env) {
   return { google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) };
 }
-export function oauthStart(env: Env, p: OAuthProvider, origin: string): Response {
+export async function oauthStart(env: Env, p: OAuthProvider, origin: string, request: Request, bind = false): Promise<Response> {
   const c = oauthConfig(env, p);
   const state = randomToken();
   const q = new URLSearchParams({ client_id: c.id, redirect_uri: `${origin}/api/auth/oauth/${p}/callback`, response_type: "code", scope: c.scope, state });
-  return new Response(null, { status: 302, headers: { location: `${c.auth}?${q}`, "set-cookie": `tsumiki_oauth_state=${state}; Path=/api/auth/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
+  // bind=1 marks an explicit "link this provider to my signed-in
+  // account" flow started from Settings (audit B2). Initiation
+  // requires a session and the state cookie carries that userId, so
+  // signing out/in as someone else mid-flow cannot redirect the
+  // link onto the wrong account.
+  let cookieValue = state;
+  if (bind) {
+    let sessionUser: AuthedUser;
+    try {
+      sessionUser = await requireUser(env, request);
+    } catch {
+      return new Response(null, { status: 302, headers: { location: `/?auth_error=${encodeURIComponent("绑定前请先登录。")}` } });
+    }
+    cookieValue = `${state}.bind.${sessionUser.id}`;
+  }
+  return new Response(null, { status: 302, headers: { location: `${c.auth}?${q}`, "set-cookie": `tsumiki_oauth_state=${cookieValue}; Path=/api/auth/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
 }
 export async function oauthCallback(env: Env, p: OAuthProvider, request: Request): Promise<Response> {
   await ensureAuthSchema(env);
   const url = new URL(request.url);
   const code = url.searchParams.get("code") ?? "";
   const state = url.searchParams.get("state") ?? "";
-  const cookieState = (request.headers.get("cookie") ?? "").split(";").map((s) => s.trim()).find((s) => s.startsWith("tsumiki_oauth_state="))?.split("=")[1];
+  const cookieRaw = (request.headers.get("cookie") ?? "").split(";").map((s) => s.trim()).find((s) => s.startsWith("tsumiki_oauth_state="))?.split("=")[1] ?? "";
+  const bindMatch = cookieRaw.match(/^(.+)\.bind\.(.+)$/);
+  const bindIntent = bindMatch !== null;
+  const bindUserId = bindMatch?.[2] ?? null;
+  const cookieState = bindMatch ? bindMatch[1] : cookieRaw;
   const fail = (msg: string) => new Response(null, { status: 302, headers: { location: `/?auth_error=${encodeURIComponent(msg)}` } });
   if (!code || !state || state !== cookieState) return fail("第三方登录校验失败，请重试。");
   const c = oauthConfig(env, p);
@@ -805,22 +840,60 @@ export async function oauthCallback(env: Env, p: OAuthProvider, request: Request
     const u = (await (await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: H })).json()) as { sub?: string; email?: string; email_verified?: boolean };
     providerId = u.sub ?? ""; email = u.email_verified ? (u.email ?? "") : "";
   } else {
-    const u = (await (await fetch("https://api.github.com/user", { headers: H })).json()) as { id?: number; email?: string | null };
-    providerId = String(u.id ?? ""); email = u.email ?? "";
-    if (!email) {
-      const emails = (await (await fetch("https://api.github.com/user/emails", { headers: H })).json()) as { email: string; primary: boolean; verified: boolean }[];
-      email = emails.find((e) => e.primary && e.verified)?.email ?? emails.find((e) => e.verified)?.email ?? "";
-    }
+    const u = (await (await fetch("https://api.github.com/user", { headers: H })).json()) as { id?: number };
+    providerId = String(u.id ?? "");
+    // Always take a verified address from /user/emails; /user.email
+    // carries no verified flag and must not be trusted (audit B2).
+    const emails = (await (await fetch("https://api.github.com/user/emails", { headers: H })).json()) as { email: string; primary: boolean; verified: boolean }[];
+    email = emails.find((e) => e.primary && e.verified)?.email ?? emails.find((e) => e.verified)?.email ?? "";
   }
   if (!providerId || !email) return fail("未能获取已验证邮箱，请用邮箱密码登录。");
   email = email.toLowerCase();
   const linked = await first<{ user_id: string }>(env.DB, "SELECT user_id FROM oauth_accounts WHERE provider=? AND provider_user_id=?", p, providerId);
+  const providerName = p === "google" ? "Google" : "GitHub";
+  if (bindIntent) {
+    // Explicit linking from Settings: the provider identity attaches
+    // to whoever holds the current session, regardless of email.
+    let sessionUser: AuthedUser;
+    try {
+      sessionUser = await requireUser(env, request);
+    } catch {
+      return fail("绑定前请先登录。");
+    }
+    if (sessionUser.id !== bindUserId) {
+      return fail("绑定已取消：当前登录账号与发起绑定时不一致。");
+    }
+    if (linked && linked.user_id !== sessionUser.id) {
+      return fail(`该 ${providerName} 账号已绑定其他账号，无法重复绑定。`);
+    }
+    if (!linked) {
+      await run(env.DB, "INSERT INTO oauth_accounts (provider,provider_user_id,user_id,created_at) VALUES (?,?,?,?)", p, providerId, sessionUser.id, Date.now());
+    }
+    return new Response(null, { status: 302, headers: { location: `/?oauth_bound=${p}` } });
+  }
   let user: AuthedUser;
   if (linked) {
     user = (await first<AuthedUser>(env.DB, "SELECT id,email FROM users WHERE id=?", linked.user_id))!;
   } else {
-    user = await getOrCreateUser(env, email);
-    await run(env.DB, "INSERT OR IGNORE INTO oauth_accounts (provider,provider_user_id,user_id,created_at) VALUES (?,?,?,?)", p, providerId, user.id, Date.now());
+    // First OAuth sign-in never merges into an existing account by
+    // email (audit B2): email ownership was never verified for
+    // password accounts, so auto-merge would hand the account to
+    // whoever pre-registered or controls the provider address.
+    const existing = await first<AuthedUser>(env.DB, "SELECT id,email FROM users WHERE email=?", email);
+    if (existing) {
+      return fail(`该邮箱已注册，请先用邮箱密码登录，再到设置页绑定 ${providerName}。`);
+    }
+    user = { id: crypto.randomUUID(), email };
+    try {
+      // Atomic: a half-created passwordless user with no provider
+      // link would block every later OAuth attempt on that email.
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES (?,?,?)").bind(user.id, email, Date.now()),
+        env.DB.prepare("INSERT INTO oauth_accounts (provider,provider_user_id,user_id,created_at) VALUES (?,?,?,?)").bind(p, providerId, user.id, Date.now()),
+      ]);
+    } catch {
+      return fail("第三方登录失败，请重试。");
+    }
   }
   const { cookie } = await createSession(env, user.id);
   return new Response(null, { status: 302, headers: { location: "/", "set-cookie": cookie } });

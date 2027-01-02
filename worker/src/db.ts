@@ -39,3 +39,47 @@ export async function run(
 export function placeholders(count: number): string {
   return Array.from({ length: count }, () => "?").join(", ");
 }
+
+/** D1 allows at most 100 bound parameters per query; chunk IN lists
+ *  at 90 ids so fixed params (user_id etc.) always fit (audit B3).
+ *  `sql` must contain the literal token {IN} where the placeholder
+ *  list goes; fixed params bind before the chunk's ids. */
+export const IN_CHUNK = 90;
+
+export async function allByIds<T>(
+  db: D1Database,
+  sql: string,
+  fixedParams: unknown[],
+  ids: string[],
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) {
+    const chunk = ids.slice(i, i + IN_CHUNK);
+    out.push(
+      ...(await all<T>(
+        db,
+        sql.replace("{IN}", placeholders(chunk.length)),
+        ...fixedParams,
+        ...chunk,
+      )),
+    );
+  }
+  return out;
+}
+
+export async function runByIds(
+  db: D1Database,
+  sql: string,
+  fixedParams: unknown[],
+  ids: string[],
+): Promise<void> {
+  for (let i = 0; i < ids.length; i += IN_CHUNK) {
+    const chunk = ids.slice(i, i + IN_CHUNK);
+    await run(
+      db,
+      sql.replace("{IN}", placeholders(chunk.length)),
+      ...fixedParams,
+      ...chunk,
+    );
+  }
+}

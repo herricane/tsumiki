@@ -367,13 +367,25 @@ function taughtForms(learnedLessonIndex: number): VerbForm[] {
 
 type VerbClass = "ichidan" | "godan" | "suru" | "kuru";
 
-function verbClass(kp: KnowledgePoint): VerbClass | null {
+// Structured classification (major 14): the irregular class is split
+// by identity, never by the bare 「不规则动词」 warning — that label
+// covers both する-compounds (コピーする etc.) and 来る, and mapping
+// it wholesale to kuru generated 来る-forms as the "correct" answer
+// for する verbs. Unknown irregulars return null = no question.
+export function verbClass(kp: KnowledgePoint): VerbClass | null {
   if (kp.kind !== "word") return null;
-  if (kp.label === "する") return "suru";
-  if (kp.label === "来る") return "kuru";
+  const reading = kp.reading || kp.label;
+  if (kp.label === "来る" || reading === "くる") return "kuru";
+  if (reading.endsWith("くる") && kp.warningZh.includes("不规则动词")) return "kuru";
+  if (reading === "する" || reading.endsWith("する")) return "suru";
   if (kp.warningZh.includes("一段动词")) return "ichidan";
   if (kp.warningZh.includes("五段动词")) return "godan";
-  if (kp.warningZh.includes("不规则动词")) return "kuru";
+  // サ変 nouns are labelled 不规则动词 with the bare noun as the
+  // entry （勉強/電話/散歩…): they inflect as noun+する. ゆっくりと
+  // is an adverb mislabelled in content — never a conjugation drill.
+  if (kp.warningZh.includes("不规则动词") && !reading.endsWith("と")) {
+    return "suru";
+  }
   return null;
 }
 
@@ -392,17 +404,31 @@ const GODAN: Record<
   る: { i: "り", a: "ら", te: "って", ta: "った", rule: "る→って" },
 };
 
-function conjugate(
+export function conjugate(
   reading: string,
   cls: VerbClass,
   form: VerbForm,
 ): { text: string; rule: string } {
   if (cls === "suru") {
-    const map = { masu: "します", te: "して", nai: "しない", ta: "した" };
+    // する and する-compounds （コピーする→コピーします): only the
+    // trailing する inflects, the noun stem is untouched.
+    const stem = reading.endsWith("する") ? reading.slice(0, -2) : reading;
+    const map = {
+      masu: `${stem}します`,
+      te: `${stem}して`,
+      nai: `${stem}しない`,
+      ta: `${stem}した`,
+    };
     return { text: map[form], rule: "する是不规则动词，整块记" };
   }
   if (cls === "kuru") {
-    const map = { masu: "きます", te: "きて", nai: "こない", ta: "きた" };
+    const stem = reading.endsWith("くる") ? reading.slice(0, -2) : "";
+    const map = {
+      masu: `${stem}きます`,
+      te: `${stem}きて`,
+      nai: `${stem}こない`,
+      ta: `${stem}きた`,
+    };
     return { text: map[form], rule: "来る是不规则动词，读音整体变化" };
   }
   if (cls === "ichidan") {
@@ -429,17 +455,20 @@ function conjugate(
   const map = {
     masu: `${stem}${g.i}ます`,
     te: `${stem}${g.te}`,
-    nai: `${stem}${g.a}ない`,
+    // ある is the godan exception: ない形 is 「ない」, not 「あらない」.
+    nai: reading === "ある" ? "ない" : `${stem}${g.a}ない`,
     ta: `${stem}${g.ta}`,
   };
   return {
     text: map[form],
     rule:
-      form === "masu"
-        ? "五段动词词尾变い段加ます"
-        : form === "nai"
-          ? "五段动词词尾变あ段加ない"
-          : `五段动词音便：${g.rule}`,
+      reading === "ある" && form === "nai"
+        ? "ある是例外：ない形直接是「ない」"
+        : form === "masu"
+          ? "五段动词词尾变い段加ます"
+          : form === "nai"
+            ? "五段动词词尾变あ段加ない"
+            : `五段动词音便：${g.rule}`,
   };
 }
 
@@ -1165,16 +1194,20 @@ export function dueEntries(
   );
 }
 
-// Points to interleave into a lesson: only from earlier lessons
-// (skipped lessons have no schedule, so they never appear), due
-// first, then soonest upcoming.
+// Points to interleave into a lesson: only DUE points from earlier
+// lessons (skipped lessons have no schedule, so they never appear).
+// Not-yet-due points never backfill — the ~30% interleave is review
+// of what is due today, and a short queue simply means fewer review
+// questions (major 12; PROJECT.md §5).
 export function interleaveEntries(
   items: KpSchedule[],
   lessonIndex: number,
   count: number,
+  today: string,
 ): ReviewEntry[] {
   if (count <= 0) return [];
   const prior = items.filter((i) => {
+    if (i.dueDate > today) return false;
     const kp = KP_BY_ID.get(i.kpId);
     return kp !== undefined && kp.lessonIndex < lessonIndex;
   });

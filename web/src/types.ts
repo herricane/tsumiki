@@ -27,6 +27,7 @@ export interface KnowledgeItem {
 }
 
 export interface ProgressState {
+  owner?: { userId: string; sessionEpoch: string | null };
   xp: number;
   level: number;
   levelStartXp: number;

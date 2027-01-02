@@ -125,8 +125,8 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 
 ## 登录与安全设计
 
-- 任意邮箱可注册；密码以 PBKDF2-HMAC-SHA256（10 万次迭代、每用户独立盐）哈希存储，不存明文。已导入种子进度但未设密码的账号，用同邮箱注册即认领关联。
-- Google / GitHub OAuth 授权码流程，state cookie 防 CSRF；仅接受已验证邮箱，同邮箱自动关联同一账号。
+- 任意邮箱可注册；密码以 PBKDF2-HMAC-SHA256（10 万次迭代、每用户独立盐）哈希存储，不存明文。注册只创建新账号，绝不认领已有账号（无密码的种子/OAuth 账号须先用原方式登录，再在设置页设密码）。
+- Google / GitHub OAuth 授权码流程，state cookie 防 CSRF；仅接受已验证邮箱（GitHub 无条件取 `/user/emails` 的 verified 地址）。首次第三方登录不按邮箱自动合并已有账号；已有账号须先登录，再在设置页显式绑定（`?bind=1`）。
 - 会话 cookie `HttpOnly; Secure; SameSite=Lax`，30 天；服务端只存 token 的 HMAC 哈希，退出登录即删行撤销。
 - 一次性登录链接同理只存哈希，单次使用。旧邮箱验证码登录已停用，`/api/auth/request-otp` 与 `/api/auth/verify-otp` 返回 410。
 - 未登录只显示登录页；全部进度接口要求会话，且每个查询按 `user_id` 隔离。
@@ -147,7 +147,7 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 | `GET /api/health` | 健康检查 |
 | `POST /api/auth/register` | 邮箱注册 `{email, password, turnstileToken?}`（限流） |
 | `POST /api/auth/login` | 邮箱密码登录 `{email, password, turnstileToken?}`（限流+失败冷却） |
-| `GET /api/auth/oauth/google` / `github` | 第三方登录跳转（`.../callback` 回调） |
+| `GET /api/auth/oauth/google` / `github` | 第三方登录跳转（`.../callback` 回调；`?bind=1` 为登录后显式绑定） |
 | `POST /api/auth/login-link` | 一次性链接登录 `{token}` |
 | `POST /api/auth/logout` | 退出登录 |
 | `POST /api/auth/logout-all` | 退出所有设备（吊销全部会话） |

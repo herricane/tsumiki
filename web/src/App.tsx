@@ -73,10 +73,12 @@ import {
 } from "./srs";
 import type { SrsResult } from "./storage";
 import {
+  authIdentity,
   catalogSyncedHash,
   forgetAuth,
   loadSnapshot,
   markCatalogSynced,
+  rememberAuth,
   saveSnapshot,
 } from "./snapshot";
 
@@ -137,6 +139,7 @@ function lessonSessionItems(
     data.knowledge.items,
     lessonIndexOf(lesson.id),
     reviewCountFor(authored.length),
+    localDateString(),
   );
   const review = reviewItems(entries, data);
   return {
@@ -310,6 +313,7 @@ export function App() {
     initialDataUpdatedAt: snapshot?.at,
     staleTime: 30_000,
     queryFn: async () => {
+      const requestedBy = authIdentity();
       const sendCatalog = catalogSyncedHash() !== KP_CATALOG_HASH;
       const data = await progressStore.getState({
         localDate: localDateString(),
@@ -318,9 +322,33 @@ export function App() {
           lessonIds: u.lessons.map((l) => l.id),
         })),
         catalog: sendCatalog ? KP_CATALOG : undefined,
+        catalogHash: KP_CATALOG_HASH,
       });
-      if (sendCatalog) markCatalogSynced(KP_CATALOG_HASH);
-      saveSnapshot(data);
+      // Discard responses issued for a previous account/session:
+      // another tab may have switched accounts mid-flight (B4).
+      // A just-signed-in tab may not know its epoch yet; adopt the
+      // server-issued one when the userId already matches.
+      let identity = requestedBy;
+      if (
+        identity && !identity.sessionEpoch && data.owner &&
+        data.owner.userId === identity.userId
+      ) {
+        rememberAuth(identity.email, identity.userId, data.owner.sessionEpoch);
+        identity = authIdentity();
+      }
+      const saved = data.owner ? saveSnapshot(data, identity) : false;
+      if (data.owner && !saved) {
+        // One-shot reload guard: a persistently mismatched owner
+        // must not loop the page.
+        const guard = "tsumiki:owner-reload";
+        if (!window.sessionStorage.getItem(guard)) {
+          window.sessionStorage.setItem(guard, "1");
+          window.location.reload();
+        }
+      } else if (saved) {
+        window.sessionStorage.removeItem("tsumiki:owner-reload");
+        if (sendCatalog) markCatalogSynced(KP_CATALOG_HASH, identity);
+      }
       return data;
     },
   });
@@ -2147,6 +2175,8 @@ function SettingsView({
   const [accountMsg, setAccountMsg] = useState("");
   const [showDelete, setShowDelete] = useState(false);
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
+  const [oauthProviders, setOauthProviders] = useState<string[]>([]);
+  const [oauthConfigured, setOauthConfigured] = useState<{ google: boolean; github: boolean }>({ google: false, github: false });
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -2155,9 +2185,16 @@ function SettingsView({
   const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    apiGet<{ hasPassword?: boolean }>("/api/auth/me")
-      .then((me) => { if (!cancelled) setHasPassword(Boolean(me.hasPassword)); })
+    apiGet<{ hasPassword?: boolean; oauthProviders?: string[] }>("/api/auth/me")
+      .then((me) => {
+        if (cancelled) return;
+        setHasPassword(Boolean(me.hasPassword));
+        setOauthProviders(me.oauthProviders ?? []);
+      })
       .catch(() => { if (!cancelled) setHasPassword(null); });
+    apiGet<{ google?: boolean; github?: boolean }>("/api/auth/providers")
+      .then((p) => { if (!cancelled) setOauthConfigured({ google: Boolean(p.google), github: Boolean(p.github) }); })
+      .catch(() => {});
     return () => { cancelled = true; };
   }, []);
   const [deleteConfirm, setDeleteConfirm] = useState("");
@@ -2533,6 +2570,33 @@ function SettingsView({
               </button>
             )}
           </div>
+
+          {/* Explicit OAuth linking (audit B2): first OAuth sign-in
+              never auto-merges by email; linking happens here while
+              signed in. */}
+          {(oauthConfigured.google || oauthConfigured.github) && (
+            <div className="mt-5">
+              <p className="text-sm leading-relaxed text-[var(--dim)]">
+                绑定第三方账号后，也可以用它登录这个账号。
+              </p>
+              <span className="mt-3 flex flex-wrap gap-x-6">
+                {oauthConfigured.google && (
+                  oauthProviders.includes("google") ? (
+                    <span className="min-h-11 py-2.5 text-base text-[var(--dim)]">Google 已绑定</span>
+                  ) : (
+                    <a href="/api/auth/oauth/google?bind=1" className="hvr-link min-h-11 py-2.5 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4">绑定 Google</a>
+                  )
+                )}
+                {oauthConfigured.github && (
+                  oauthProviders.includes("github") ? (
+                    <span className="min-h-11 py-2.5 text-base text-[var(--dim)]">GitHub 已绑定</span>
+                  ) : (
+                    <a href="/api/auth/oauth/github?bind=1" className="hvr-link min-h-11 py-2.5 text-base font-medium text-[var(--accent)] underline decoration-[var(--border)] underline-offset-4">绑定 GitHub</a>
+                  )
+                )}
+              </span>
+            </div>
+          )}
 
           {/* Sign out everywhere */}
           <div className="mt-5">
@@ -2914,7 +2978,7 @@ function kanaLayout<T extends KanaLayoutItem>(words: T[]): {
       }`
     : hasBlanks
       ? "每行按 a·i·u·e·o 五个元音列对齐；空格处是现代日语里没有的音，留空是为了看出行列规律。"
-      : "每行按 a·i·u·e·o 五个元音列对齐：同一行换辅音，同一列换元音。";
+      : "每行按 a·i·u·e·o 五个元音列对齐：同一行辅音相同、元音变化；同一列元音相同、辅音变化。";
   return { rows, specials, note: rows.length > 0 ? note : "" };
 }
 

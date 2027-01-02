@@ -184,7 +184,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       const provider = oauthMatch[1] as "google" | "github";
       const res = oauthMatch[2]
         ? await oauthCallback(env, provider, request)
-        : oauthStart(env, provider, url.origin);
+        : await oauthStart(env, provider, url.origin, request, url.searchParams.get("bind") === "1");
       const headers = new Headers(res.headers);
       for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
       return new Response(res.body, { status: res.status, headers });
@@ -243,7 +243,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     }
     switch (path) {
       case "/api/state":
-        return json(await getState(db, user.id, await parseBody(request, getStateRequest)));
+        return json(await getState(db, user.id, await parseBody(request, getStateRequest), user.sessionEpoch, env.CURRENT_CATALOG_HASH));
       case "/api/lessons/complete":
         return json(await completeLesson(db, user.id, await parseBody(request, completeLessonRequest)));
       case "/api/lessons/skip":

@@ -160,6 +160,9 @@ CREATE TABLE IF NOT EXISTS knowledge_points (
   introduced_at INTEGER NOT NULL,
   last_reviewed_at INTEGER,
   updated_at INTEGER NOT NULL,
+  -- Set when the point vanishes from the client catalog; history is
+  -- preserved and the row un-retires if the point reappears (B3).
+  retired_at INTEGER,
   PRIMARY KEY (user_id, kp_id)
 );
 CREATE INDEX IF NOT EXISTS idx_kp_user_due

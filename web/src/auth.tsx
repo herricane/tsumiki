@@ -13,12 +13,13 @@ import { HomeIcon } from "./icons";
 import {
   clearSnapshot,
   forgetAuth,
+  identityChangedElsewhere,
   rememberAuth,
   rememberedEmail,
 } from "./snapshot";
 
 interface Me {
-  user: { id: string; email: string };
+  user: { id: string; email: string; sessionEpoch?: string };
 }
 
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -34,15 +35,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
     let cancelled = false;
     apiGet<Me>("/api/auth/me")
       .then((me) => {
-        rememberAuth(me.user.email);
+        rememberAuth(me.user.email, me.user.id, me.user.sessionEpoch ?? null);
         if (!cancelled) setState("in");
       })
       .catch(() => {
         forgetAuth();
         if (!cancelled) setState("out");
       });
+    // Another tab signing in/out as a different account invalidates
+    // everything this tab rendered from the old identity (audit B4).
+    const onStorage = (event: StorageEvent) => {
+      if (identityChangedElsewhere(event)) window.location.reload();
+    };
+    window.addEventListener("storage", onStorage);
     return () => {
       cancelled = true;
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 
@@ -242,11 +250,14 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
       return;
     }
     void run(async () => {
-      await apiPost(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
-        email: email.trim(), password,
-        ...(providers.turnstileSiteKey ? { turnstileToken } : {}),
-      });
-      rememberAuth(email);
+      const res = await apiPost<{ user?: { id: string; email: string } }>(
+        mode === "register" ? "/api/auth/register" : "/api/auth/login",
+        {
+          email: email.trim(), password,
+          ...(providers.turnstileSiteKey ? { turnstileToken } : {}),
+        },
+      );
+      rememberAuth(res.user?.email ?? email, res.user?.id ?? null, null);
       window.location.reload();
     });
   }

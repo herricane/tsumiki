@@ -68,6 +68,7 @@ export interface ProgressStore {
     localDate: string;
     units: UnitGroup[];
     catalog?: CatalogItem[];
+    catalogHash?: string;
   }): Promise<ProgressState>;
   completeLesson(args: {
     lessonId: string;

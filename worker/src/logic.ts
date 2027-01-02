@@ -14,7 +14,7 @@
 //           enter the queue until completed.
 
 import { z } from "zod";
-import { all, first, placeholders, run } from "./db";
+import { all, allByIds, first, run, runByIds } from "./db";
 
 // ---- Level curve: level n starts at 25*(n-1)*(n+2) XP ----
 export function levelForXp(xp: number): number {
@@ -94,6 +94,7 @@ export const getStateRequest = z.object({
   localDate: localDateSchema.optional(),
   units: z.array(unitGroupSchema).max(50).optional(),
   catalog: z.array(catalogItemSchema).max(2000).optional(),
+  catalogHash: z.string().max(64).optional(),
 });
 export const completeLessonRequest = z.object({
   lessonId: z.string().min(1).max(100),
@@ -575,9 +576,10 @@ async function masteredCounts(
   db: D1Database,
   userId: string,
 ): Promise<{ words: number; kanji: number }> {
+  await ensureKpRetiredColumn(db);
   const rows = await all<{ kind: string; label: string; stage: number }>(
     db,
-    "SELECT kind, label, stage FROM knowledge_points WHERE user_id = ?",
+    "SELECT kind, label, stage FROM knowledge_points WHERE user_id = ? AND retired_at IS NULL",
     userId,
   );
   const kanji = new Set<string>();
@@ -630,20 +632,53 @@ async function insertKp(
   );
 }
 
+let kpRetiredReady: Promise<void> | null = null;
+function ensureKpRetiredColumn(db: D1Database): Promise<void> {
+  kpRetiredReady ??= (async () => {
+    const cols = await db
+      .prepare("PRAGMA table_info(knowledge_points)")
+      .all<{ name: string }>();
+    if (!cols.results.some((c) => c.name === "retired_at")) {
+      try {
+        await db
+          .prepare("ALTER TABLE knowledge_points ADD COLUMN retired_at INTEGER")
+          .run();
+      } catch (e) {
+        // Another isolate may have added it first; only that race is
+        // benign, anything else must surface (and not be cached).
+        const again = await db
+          .prepare("PRAGMA table_info(knowledge_points)")
+          .all<{ name: string }>();
+        if (!again.results.some((c) => c.name === "retired_at")) throw e;
+      }
+    }
+  })().catch((e) => {
+    kpRetiredReady = null;
+    throw e;
+  });
+  return kpRetiredReady;
+}
+
 // Seeds schedules for completed lessons that have none yet, staggered
-// one lesson per day in course order; drops catalog orphans.
+// one lesson per day in course order. Catalog sync NEVER deletes
+// SRS history (audit B3): points missing from the uploaded catalog
+// (old cached bundle, renamed kpId, partial upload) are only marked
+// retired — hidden from state, fully preserved — and un-retired if
+// a later catalog contains them again.
 async function syncKnowledgeCatalog(
   db: D1Database,
   userId: string,
   catalog: CatalogItem[],
   localDate: string,
+  catalogIsCurrent: boolean,
 ): Promise<void> {
   if (catalog.length === 0) return;
+  await ensureKpRetiredColumn(db);
   const [completed, existing] = await Promise.all([
     completedLessonIds(db, userId),
-    all<{ kp_id: string }>(
+    all<{ kp_id: string; retired_at: number | null }>(
       db,
-      "SELECT kp_id FROM knowledge_points WHERE user_id = ?",
+      "SELECT kp_id, retired_at FROM knowledge_points WHERE user_id = ?",
       userId,
     ),
   ]);
@@ -668,15 +703,35 @@ async function syncKnowledgeCatalog(
     if (offset === undefined) continue;
     await insertKp(db, userId, item, shiftDate(localDate, offset));
   }
-  const orphans = [...existingIds].filter((id) => !catalogIds.has(id));
-  if (orphans.length > 0) {
-    await run(
-      db,
-      `DELETE FROM knowledge_points WHERE user_id = ? AND kp_id IN (${placeholders(orphans.length)})`,
-      userId,
-      ...orphans,
-    );
-  }
+  // Retire/restore only from the current content catalog (hash
+  // pinned in wrangler vars, updated with each content release).
+  // An old cached bundle syncing a stale catalog inserts what it
+  // knows but must not retire points it has never heard of, and
+  // concurrent old/new tabs cannot fight over the retired set.
+  if (!catalogIsCurrent) return;
+  // Shrink guard: a catalog smaller than the active set (stale
+  // bundle on a still-rolling-out Worker version) never retires.
+  const activeCount = existing.filter((r) => r.retired_at === null).length;
+  if (catalog.length < activeCount * 0.9) return;
+  const now = Date.now();
+  const toRetire = existing
+    .filter((r) => !catalogIds.has(r.kp_id) && r.retired_at === null)
+    .map((r) => r.kp_id);
+  await runByIds(
+    db,
+    "UPDATE knowledge_points SET retired_at = ? WHERE user_id = ? AND kp_id IN ({IN})",
+    [now, userId],
+    toRetire,
+  );
+  const toRestore = existing
+    .filter((r) => catalogIds.has(r.kp_id) && r.retired_at !== null)
+    .map((r) => r.kp_id);
+  await runByIds(
+    db,
+    "UPDATE knowledge_points SET retired_at = NULL WHERE user_id = ? AND kp_id IN ({IN})",
+    [userId],
+    toRestore,
+  );
 }
 
 async function introduceLessonKps(
@@ -687,11 +742,11 @@ async function introduceLessonKps(
 ): Promise<Set<string>> {
   const fresh = new Set<string>();
   if (lessonKps.length === 0) return fresh;
-  const existing = await all<{ kp_id: string }>(
+  const existing = await allByIds<{ kp_id: string }>(
     db,
-    `SELECT kp_id FROM knowledge_points WHERE user_id = ? AND kp_id IN (${placeholders(lessonKps.length)})`,
-    userId,
-    ...lessonKps.map((k) => k.kpId),
+    "SELECT kp_id FROM knowledge_points WHERE user_id = ? AND kp_id IN ({IN})",
+    [userId],
+    lessonKps.map((k) => k.kpId),
   );
   const existingIds = new Set(existing.map((r) => r.kp_id));
   for (const item of lessonKps) {
@@ -722,11 +777,12 @@ async function applyKpOutcomes(
       });
     }
   }
-  const rows = await all<KpRow>(
+  await ensureKpRetiredColumn(db);
+  const rows = await allByIds<KpRow>(
     db,
-    `SELECT * FROM knowledge_points WHERE user_id = ? AND kp_id IN (${placeholders(byKp.size)})`,
-    userId,
-    ...byKp.keys(),
+    "SELECT * FROM knowledge_points WHERE user_id = ? AND retired_at IS NULL AND kp_id IN ({IN})",
+    [userId],
+    [...byKp.keys()],
   );
   const now = Date.now();
   let reviewCorrect = 0;
@@ -810,10 +866,18 @@ export async function getState(
   db: D1Database,
   userId: string,
   args: z.infer<typeof getStateRequest>,
+  sessionEpoch?: string,
+  currentCatalogHash?: string,
 ) {
+  await ensureKpRetiredColumn(db);
   const prog = await ensureProgress(db, userId);
   const localDate = args.localDate ?? todayUtc();
-  if (args.catalog) await syncKnowledgeCatalog(db, userId, args.catalog, localDate);
+  if (args.catalog) {
+    await syncKnowledgeCatalog(
+      db, userId, args.catalog, localDate,
+      currentCatalogHash !== undefined && args.catalogHash === currentCatalogHash,
+    );
+  }
   // Independent reads in one parallel batch: this endpoint is the entry
   // screen, and D1 round trips used to stack up serially (~10 deep).
   const [lessons, todayXp, kpRows, unitTestRows, mastered, mistakeCount] =
@@ -828,7 +892,7 @@ export async function getState(
       args.localDate ? dailyXpFor(db, userId, args.localDate) : Promise.resolve(0),
       all<KpRow>(
         db,
-        "SELECT * FROM knowledge_points WHERE user_id = ? ORDER BY due_date, stage",
+        "SELECT * FROM knowledge_points WHERE user_id = ? AND retired_at IS NULL ORDER BY due_date, stage",
         userId,
       ),
       all<{
@@ -880,6 +944,9 @@ export async function getState(
   }>(db, "SELECT * FROM achievements WHERE user_id = ?", userId);
   const level = levelForXp(prog.xp);
   return {
+    // Snapshot ownership (audit B4): the client only persists this
+    // state under the same userId+sessionEpoch it requested with.
+    owner: { userId, sessionEpoch: sessionEpoch ?? null },
     xp: prog.xp,
     level,
     levelStartXp: levelStartXp(level),
@@ -1183,11 +1250,11 @@ export async function skipToLesson(
     (id) => id !== args.targetLessonId,
   );
   if (priorIds.length === 0) return { ok: true, skippedCount: 0 };
-  const existing = await all<{ lesson_id: string }>(
+  const existing = await allByIds<{ lesson_id: string }>(
     db,
-    `SELECT lesson_id FROM lesson_status WHERE user_id = ? AND lesson_id IN (${placeholders(priorIds.length)})`,
-    userId,
-    ...priorIds,
+    "SELECT lesson_id FROM lesson_status WHERE user_id = ? AND lesson_id IN ({IN})",
+    [userId],
+    priorIds,
   );
   const existingIds = new Set(existing.map((r) => r.lesson_id));
   const toSkip = priorIds.filter((id) => !existingIds.has(id));
@@ -1244,18 +1311,18 @@ export async function finishReview(
   const uniqueCorrectKeys = [...new Set(args.correctKeys)];
   let cleared = 0;
   if (uniqueCorrectKeys.length > 0) {
-    const present = await all<{ exercise_key: string }>(
+    const present = await allByIds<{ exercise_key: string }>(
       db,
-      `SELECT exercise_key FROM mistakes WHERE user_id = ? AND exercise_key IN (${placeholders(uniqueCorrectKeys.length)})`,
-      userId,
-      ...uniqueCorrectKeys,
+      "SELECT exercise_key FROM mistakes WHERE user_id = ? AND exercise_key IN ({IN})",
+      [userId],
+      uniqueCorrectKeys,
     );
     cleared = present.length;
-    await run(
+    await runByIds(
       db,
-      `DELETE FROM mistakes WHERE user_id = ? AND exercise_key IN (${placeholders(uniqueCorrectKeys.length)})`,
-      userId,
-      ...uniqueCorrectKeys,
+      "DELETE FROM mistakes WHERE user_id = ? AND exercise_key IN ({IN})",
+      [userId],
+      uniqueCorrectKeys,
     );
   }
   await upsertMistakes(db, userId, args.wrong);
@@ -1359,11 +1426,11 @@ export async function finishSrsReview(
 
   const uniqueCorrectKeys = [...new Set(args.correctKeys)];
   if (uniqueCorrectKeys.length > 0) {
-    await run(
+    await runByIds(
       db,
-      `DELETE FROM mistakes WHERE user_id = ? AND exercise_key IN (${placeholders(uniqueCorrectKeys.length)})`,
-      userId,
-      ...uniqueCorrectKeys,
+      "DELETE FROM mistakes WHERE user_id = ? AND exercise_key IN ({IN})",
+      [userId],
+      uniqueCorrectKeys,
     );
   }
   await upsertMistakes(db, userId, args.wrong);

@@ -18,6 +18,9 @@ database_id = "3dcfcdab-26c3-42b9-a468-49d39ec55538"
 
 [vars]
 APP_NAME = "Tsumiki · 積み木"
+# KP catalog hash of the shipped content (web KP_CATALOG_HASH);
+# update with every content release or retire/restore pauses safely.
+CURRENT_CATALOG_HASH = "864:1mf93dd"
 # Optional Turnstile bot check (public site key; secret is a Worker
 # secret). Both must be set to enable. See docs/DEPLOYMENT.md.
 # TURNSTILE_SITE_KEY = "0x4AAAAAAA..."

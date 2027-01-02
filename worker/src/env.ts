@@ -12,6 +12,9 @@ export interface Env {
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   APP_NAME?: string;
+  /** Hash of the current KP catalog (web KP_CATALOG_HASH). Only a
+   *  catalog upload matching it may retire/restore SRS points. */
+  CURRENT_CATALOG_HASH?: string;
   /** Secret: HMAC key for session / login-token / attempt hashing. Required. */
   AUTH_SECRET?: string;
   /**
