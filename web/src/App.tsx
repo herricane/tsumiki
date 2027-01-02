@@ -2008,7 +2008,7 @@ function AchievementsView({
                 // edge against the pale ground in light mode.
                 // Uniform hairline ring: same thickness for every tier,
                 // a lightened shade of the tier's own color.
-                boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${rankColor(i + 1)} 65%, white)`,
+                boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${rankColor(i + 1)} 55%, ${rankInkColor(i + 1)})`,
               }}
             />
             <span className={highestRank === i + 1 ? "font-semibold" : "text-[var(--dim)]"}>

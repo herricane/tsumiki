@@ -109,8 +109,12 @@ body {
   --badge-future-text: #4c5769;
   /* Achievement rank seals, retuned to the house palette: bronze,
      silver, 山吹 gold, platinum, 若竹 emerald, 群青-bright diamond,
-     群青-deep master, 朱 grandmaster, 墨底金字 hero (no violet).
-     Glyph >= 4.5:1 on every seal; --rank-ink-N >= 4.5:1 on --bg. */
+     群青-deep master, 朱 grandmaster, violet hero (OW champion).
+     Glyph >= 4.5:1 on every seal; --rank-ink-N >= 4.5:1 on --bg.
+     Fills are single-valued across light/dark (user rule
+     2027-01-03); only rings (mixed toward --rank-ink) and ink text
+     adapt per mode. Platinum is deepened icy blue-grey for the pale
+     ground; diamond is bright cyan-blue, master deep indigo. */
   --rank-1: #8a5a34;
   --on-rank-1: #fff7ee;
   --rank-ink-1: #7c4f2a;
@@ -120,19 +124,19 @@ body {
   --rank-3: #f2b33d;
   --on-rank-3: #33270a;
   --rank-ink-3: #855a10;
-  --rank-4: #e8edf2;
+  --rank-4: #bfd0e2;
   --on-rank-4: #22303f;
   --rank-ink-4: #5c6f84;
-  --rank-5: #2e6b49;
+  --rank-5: #2a7355;
   --on-rank-5: #ffffff;
   --rank-ink-5: #2e6b49;
-  --rank-6: #1f6fb8;
-  --on-rank-6: #ffffff;
-  --rank-ink-6: #1d63a8;
-  --rank-7: #1e4585;
+  --rank-6: #1fa8c9;
+  --on-rank-6: #04263f;
+  --rank-ink-6: #0e6e8c;
+  --rank-7: #2b3a8f;
   --on-rank-7: #ffffff;
-  --rank-ink-7: #1e4585;
-  --rank-8: #b8381a;
+  --rank-ink-7: #2b3a8f;
+  --rank-8: #c93a1e;
   --on-rank-8: #ffffff;
   --rank-ink-8: #b8381a;
   --rank-9: #6d28a8;
@@ -183,32 +187,14 @@ body {
   --badge-skipped: #8fb4e8;
   --badge-future-bg: #223146;
   --badge-future-text: #c7d3e2;
-  --rank-1: #946338;
-  --on-rank-1: #fff7ee;
   --rank-ink-1: #c99058;
-  --rank-2: #8b98a8;
-  --on-rank-2: #141c26;
   --rank-ink-2: #a9b7c6;
-  --rank-3: #f2b441;
-  --on-rank-3: #2e2302;
   --rank-ink-3: #f2b441;
-  --rank-4: #eef2f7;
-  --on-rank-4: #22303f;
   --rank-ink-4: #e2eaf2;
-  --rank-5: #237a5f;
-  --on-rank-5: #ffffff;
   --rank-ink-5: #45c08a;
-  --rank-6: #35aef2;
-  --on-rank-6: #04263f;
-  --rank-ink-6: #4fc3f7;
-  --rank-7: #2a63a8;
-  --on-rank-7: #ffffff;
-  --rank-ink-7: #8fb4e8;
-  --rank-8: #ef5a32;
-  --on-rank-8: #2a120c;
+  --rank-ink-6: #5fd3f3;
+  --rank-ink-7: #93a5f5;
   --rank-ink-8: #f4724f;
-  --rank-9: #7c3aed;
-  --on-rank-9: #ffffff;
   --rank-ink-9: #c4b5fd;
 }
 
