@@ -143,6 +143,22 @@ export const finishSrsReviewRequest = z.object({
   ...roundCounters,
 });
 export const recordWritingRequest = z.object({ localDate: localDateSchema });
+
+// In-app question feedback ("题目有问题？"): category + optional note
+// with enough question context to locate the item without asking the
+// learner to describe it. All strings are length-bounded here and
+// sanitized again before storage.
+export const questionReportRequest = z.object({
+  category: z.enum(["wrong_answer", "wrong_audio", "unclear", "other"]),
+  note: z.string().max(200).optional(),
+  exerciseKey: z.string().min(1).max(200),
+  lessonId: z.string().min(1).max(100),
+  exerciseType: z.string().min(1).max(50),
+  prompt: z.string().max(300).optional(),
+  expectedAnswer: z.string().max(300).optional(),
+  audioText: z.string().max(200).optional(),
+  mode: z.enum(["lesson", "review"]).optional(),
+});
 export const updateSettingsRequest = z.object({
   dailyGoalXp: z.number().int().min(20).max(200).optional(),
   soundEnabled: z.boolean().optional(),
@@ -1678,4 +1694,143 @@ export async function resetProgress(
     late_last_date: null,
   });
   return { ok: true };
+}
+
+// ---- Question feedback reports ----
+// One row per learner report. status starts 'open'; the maintainer
+// reviews via D1 queries (see DEPLOYMENT.md) and marks rows
+// 'resolved'/'ignored'. Rate limits are per user: generous for a
+// learner hitting several bad items, useless for flooding. The same
+// user re-reporting the same question+category within a day is
+// deduplicated silently (still answers ok).
+const REPORT_PER_USER_HOUR = 10;
+const REPORT_PER_USER_DAY = 30;
+const REPORT_DEDUPE_MS = 24 * 60 * 60 * 1000;
+
+let reportTableReady = false;
+export async function ensureQuestionReportsTable(db: D1Database): Promise<void> {
+  if (reportTableReady) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS question_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        category TEXT NOT NULL CHECK (category IN ('wrong_answer','wrong_audio','unclear','other')),
+        note TEXT NOT NULL DEFAULT '',
+        exercise_key TEXT NOT NULL,
+        lesson_id TEXT NOT NULL,
+        exercise_type TEXT NOT NULL,
+        prompt TEXT NOT NULL DEFAULT '',
+        expected_answer TEXT NOT NULL DEFAULT '',
+        audio_text TEXT NOT NULL DEFAULT '',
+        mode TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','ignored')),
+        created_at INTEGER NOT NULL
+      )`,
+    )
+    .run();
+  await db
+    .prepare(
+      "CREATE INDEX IF NOT EXISTS idx_question_reports_status_time ON question_reports(status, created_at DESC)",
+    )
+    .run();
+  await db
+    .prepare(
+      "CREATE INDEX IF NOT EXISTS idx_question_reports_user_time ON question_reports(user_id, created_at DESC)",
+    )
+    .run();
+  reportTableReady = true;
+}
+
+// Strip control characters and angle brackets so stored text is safe
+// to render anywhere (React escaping is the second wall); collapse
+// whitespace runs. Length is enforced by the request schema.
+function sanitizeReportText(value: string | undefined): string {
+  return (value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export class ReportValidationError extends Error {
+  constructor() {
+    super("请求参数不正确。");
+  }
+}
+
+export class ReportRateLimitError extends Error {
+  retryAfterSec: number;
+  constructor(retryAfterSec: number) {
+    super("反馈提交得有点频繁，请稍后再试。");
+    this.retryAfterSec = retryAfterSec;
+  }
+}
+
+export async function submitQuestionReport(
+  db: D1Database,
+  userId: string,
+  input: z.infer<typeof questionReportRequest>,
+): Promise<{ ok: true; deduped?: boolean }> {
+  await ensureQuestionReportsTable(db);
+  const now = Date.now();
+  const exerciseKey = sanitizeReportText(input.exerciseKey);
+  const lessonId = sanitizeReportText(input.lessonId);
+  const exerciseType = sanitizeReportText(input.exerciseType);
+  if (!exerciseKey || !lessonId || !exerciseType) {
+    throw new ReportValidationError();
+  }
+  // Single atomic conditional insert: dedupe and both quotas are
+  // checked inside the write, so concurrent submissions cannot race
+  // past them (GPT Sol review). changes=0 means deduped or capped;
+  // a follow-up read distinguishes the two for the response.
+  const inserted = await run(
+    db,
+    `INSERT INTO question_reports
+       (user_id, category, note, exercise_key, lesson_id, exercise_type,
+        prompt, expected_answer, audio_text, mode, status, created_at)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?
+     WHERE NOT EXISTS (
+       SELECT 1 FROM question_reports
+       WHERE user_id = ? AND exercise_key = ? AND category = ? AND created_at > ?
+     )
+     AND (SELECT COUNT(*) FROM question_reports
+          WHERE user_id = ? AND created_at > ?) < ?
+     AND (SELECT COUNT(*) FROM question_reports
+          WHERE user_id = ? AND created_at > ?) < ?`,
+    userId,
+    input.category,
+    sanitizeReportText(input.note),
+    exerciseKey,
+    lessonId,
+    exerciseType,
+    sanitizeReportText(input.prompt),
+    sanitizeReportText(input.expectedAnswer),
+    sanitizeReportText(input.audioText),
+    input.mode ?? "",
+    now,
+    userId,
+    exerciseKey,
+    input.category,
+    now - REPORT_DEDUPE_MS,
+    userId,
+    now - 60 * 60 * 1000,
+    REPORT_PER_USER_HOUR,
+    userId,
+    now - 24 * 60 * 60 * 1000,
+    REPORT_PER_USER_DAY,
+  );
+  if ((inserted.meta.changes ?? 0) > 0) return { ok: true };
+  const dup = await first<{ id: number }>(
+    db,
+    `SELECT id FROM question_reports
+     WHERE user_id = ? AND exercise_key = ? AND category = ? AND created_at > ?
+     LIMIT 1`,
+    userId,
+    exerciseKey,
+    input.category,
+    now - REPORT_DEDUPE_MS,
+  );
+  if (dup) return { ok: true, deduped: true };
+  throw new ReportRateLimitError(3600);
 }

@@ -215,3 +215,25 @@ CREATE TABLE IF NOT EXISTS login_failures (
   locked_until INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 );
+
+-- In-app question feedback ("题目有问题？"): category + optional note
+-- with question context; status open -> resolved/ignored by maintainer.
+CREATE TABLE IF NOT EXISTS question_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  category TEXT NOT NULL CHECK (category IN ('wrong_answer','wrong_audio','unclear','other')),
+  note TEXT NOT NULL DEFAULT '',
+  exercise_key TEXT NOT NULL,
+  lesson_id TEXT NOT NULL,
+  exercise_type TEXT NOT NULL,
+  prompt TEXT NOT NULL DEFAULT '',
+  expected_answer TEXT NOT NULL DEFAULT '',
+  audio_text TEXT NOT NULL DEFAULT '',
+  mode TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','ignored')),
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_question_reports_status_time
+  ON question_reports(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_question_reports_user_time
+  ON question_reports(user_id, created_at DESC);

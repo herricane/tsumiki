@@ -299,6 +299,22 @@ async function ensureAuthSchema(env: Env): Promise<void> {
   await env.DB.prepare(
     "CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id)",
   ).run();
+  // In-app question feedback (see logic.ts submitQuestionReport).
+  // Created here too so export/delete never hit a missing table.
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS question_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    category TEXT NOT NULL CHECK (category IN ('wrong_answer','wrong_audio','unclear','other')),
+    note TEXT NOT NULL DEFAULT '',
+    exercise_key TEXT NOT NULL,
+    lesson_id TEXT NOT NULL,
+    exercise_type TEXT NOT NULL,
+    prompt TEXT NOT NULL DEFAULT '',
+    expected_answer TEXT NOT NULL DEFAULT '',
+    audio_text TEXT NOT NULL DEFAULT '',
+    mode TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','ignored')),
+    created_at INTEGER NOT NULL)`).run();
   migrated = true;
 }
 function b64(bytes: Uint8Array): string {
@@ -917,7 +933,7 @@ export async function exportAccountData(env: Env, user: AuthedUser) {
   const account = await first<{ id: string; email: string; created_at: number; password_hash: string | null }>(
     db, "SELECT id,email,created_at,password_hash FROM users WHERE id=?", user.id);
   if (!account) throw new AuthError(404, "user_not_found", "账号不存在。");
-  const [oauth, progress, lessons, mistakes, dailyXp, achievements, celebrations, knowledge, unitTests] =
+  const [oauth, progress, lessons, mistakes, dailyXp, achievements, celebrations, knowledge, unitTests, questionReports] =
     await Promise.all([
       all(db, "SELECT provider,provider_user_id,created_at FROM oauth_accounts WHERE user_id=?", user.id),
       first(db, "SELECT * FROM progress WHERE user_id=?", user.id),
@@ -929,6 +945,7 @@ export async function exportAccountData(env: Env, user: AuthedUser) {
       all(db, "SELECT unit_id,celebrated_at FROM unit_celebrations WHERE user_id=?", user.id),
       all(db, "SELECT kp_id,lesson_id,kind,label,stage,interval_days,due_date,correct_count,wrong_count,introduced_at,last_reviewed_at,updated_at FROM knowledge_points WHERE user_id=? ORDER BY kp_id", user.id),
       all(db, "SELECT unit_id,best_score,best_total,attempts,last_score,last_total,updated_at FROM unit_tests WHERE user_id=?", user.id),
+      all(db, "SELECT id,category,note,exercise_key,lesson_id,exercise_type,prompt,expected_answer,audio_text,mode,status,created_at FROM question_reports WHERE user_id=? ORDER BY created_at", user.id),
     ]);
   return {
     exportedAt: new Date().toISOString(),
@@ -952,6 +969,7 @@ export async function exportAccountData(env: Env, user: AuthedUser) {
     unitCelebrations: celebrations,
     knowledgePoints: knowledge,
     unitTests,
+    questionReports,
   };
 }
 
@@ -989,6 +1007,7 @@ export async function deleteAccount(
     byUser("sessions"),
     byUser("oauth_accounts"),
     byUser("password_reset_tokens"),
+    byUser("question_reports"),
     db.prepare("DELETE FROM login_tokens WHERE email=?").bind(row.email),
     db.prepare("DELETE FROM otp_codes WHERE email=?").bind(row.email),
     db.prepare("DELETE FROM users WHERE id=?").bind(user.id),

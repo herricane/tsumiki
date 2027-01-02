@@ -30,6 +30,7 @@
 //   POST /api/progress/reset     (resetProgress)
 //   POST /api/account/export     (self-service data export)
 //   POST /api/account/delete     (self-service account deletion)
+//   POST /api/reports/question   (in-app question feedback)
 
 import { z } from "zod";
 import {
@@ -64,8 +65,12 @@ import {
   getMistakes,
   getState,
   getStateRequest,
+  questionReportRequest,
   recordWritingPractice,
   recordWritingRequest,
+  ReportRateLimitError,
+  ReportValidationError,
+  submitQuestionReport,
   resetProgress,
   skipLesson,
   skipLessonRequest,
@@ -244,6 +249,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext): Pro
       "/api/progress/reset",
       "/api/account/export",
       "/api/account/delete",
+      "/api/reports/question",
     ]);
     if (!progressRoutes.has(path)) {
       return errorJson(404, "not_found", "接口不存在。");
@@ -289,6 +295,26 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext): Pro
         const result = await deleteAccount(env, user, body);
         return json(result, 200, { "set-cookie": clearSessionCookie() });
       }
+      case "/api/reports/question":
+        try {
+          return json(
+            await submitQuestionReport(
+              db,
+              user.id,
+              await parseBody(request, questionReportRequest),
+            ),
+          );
+        } catch (e) {
+          if (e instanceof ReportValidationError) {
+            return errorJson(400, "invalid_request", e.message);
+          }
+          if (e instanceof ReportRateLimitError) {
+            const res = errorJson(429, "rate_limited", e.message);
+            res.headers.set("retry-after", String(e.retryAfterSec));
+            return res;
+          }
+          throw e;
+        }
       case "/api/progress/reset":
         await readJson(request).catch(() => ({}));
         return json(await resetProgress(db, user.id));

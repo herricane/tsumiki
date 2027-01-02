@@ -28,6 +28,7 @@ import { KanaInput } from "./kana-keyboard";
 import { exerciseKpIds } from "./srs";
 import { FlameIcon } from "./game";
 import { playCorrect, playWrong } from "./sfx";
+import { apiPost, ApiError } from "./api";
 
 export interface SessionItem {
   raw: RawExercise;
@@ -529,6 +530,12 @@ export function Session({
                     {current.item.exercise.explanation}
                   </p>
                 )}
+                <QuestionReportControl
+                  key={`${index}-${current.item.key}-${current.isRetry ? "retry" : "first"}`}
+                  item={current.item}
+                  mode={mode}
+                  expectedAnswer={feedback.correctText}
+                />
               </div>
               <button
                 type="button"
@@ -1806,6 +1813,158 @@ function WritingView({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ---- Question feedback ("题目有问题？") ----
+// Quiet entry inside the answer feedback bar: a learner who spots a
+// wrong answer/audio should not have to describe the question from
+// memory — the report carries the exercise key, lesson, type, prompt,
+// expected answer and audio text automatically. Category + optional
+// one-liner is all they pick. Server dedupes/rate-limits per user.
+const REPORT_CATEGORIES = [
+  { id: "wrong_answer", label: "答案不对" },
+  { id: "wrong_audio", label: "音频不对" },
+  { id: "unclear", label: "题目看不懂" },
+  { id: "other", label: "其他" },
+] as const;
+type ReportCategory = (typeof REPORT_CATEGORIES)[number]["id"];
+
+function reportContext(item: SessionItem): {
+  exerciseType: string;
+  prompt: string;
+  audioText: string;
+} {
+  const ex = item.exercise;
+  const rawType =
+    typeof item.raw.type === "string" && item.raw.type ? item.raw.type : ex.kind;
+  switch (ex.kind) {
+    case "choice":
+      return { exerciseType: rawType, prompt: ex.prompt, audioText: ex.audioText ?? "" };
+    case "listen_type":
+      return { exerciseType: rawType, prompt: "", audioText: ex.audioText };
+    case "build_sentence":
+      return { exerciseType: rawType, prompt: ex.zh, audioText: "" };
+    case "fill_blank":
+      return { exerciseType: rawType, prompt: `${ex.sentence}（${ex.zh}）`, audioText: "" };
+    case "speak":
+      return { exerciseType: rawType, prompt: ex.text, audioText: ex.reading };
+    case "writing":
+      return { exerciseType: rawType, prompt: ex.char, audioText: ex.reading };
+  }
+}
+
+function QuestionReportControl({
+  item,
+  mode,
+  expectedAnswer,
+}: {
+  item: SessionItem;
+  mode: "lesson" | "review";
+  expectedAnswer: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [category, setCategory] = useState<ReportCategory | null>(null);
+  const [note, setNote] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
+  const [errorText, setErrorText] = useState("");
+
+  if (state === "done") {
+    return (
+      <p className="mt-2 text-sm text-[var(--dim)]" role="status">
+        已收到，谢谢反馈，我们会检查这道题。
+      </p>
+    );
+  }
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="hvr-link mt-1 inline-flex min-h-11 items-center text-sm text-[var(--dim)] underline decoration-dotted underline-offset-4"
+      >
+        题目有问题？
+      </button>
+    );
+  }
+  const submit = async () => {
+    if (!category || state === "sending") return;
+    setState("sending");
+    setErrorText("");
+    const ctx = reportContext(item);
+    try {
+      await apiPost("/api/reports/question", {
+        category,
+        note: note.trim() || undefined,
+        exerciseKey: item.key,
+        lessonId: item.lessonId,
+        exerciseType: ctx.exerciseType,
+        prompt: ctx.prompt || undefined,
+        expectedAnswer: expectedAnswer || undefined,
+        audioText: ctx.audioText || undefined,
+        mode,
+      });
+      setState("done");
+    } catch (e) {
+      setState("error");
+      setErrorText(
+        e instanceof ApiError ? e.message : "提交失败，请稍后重试。",
+      );
+    }
+  };
+  return (
+    <div className="mt-2 border-t border-[var(--border)] pt-3">
+      <p className="text-sm font-medium text-[var(--text)]">这道题哪里有问题？</p>
+      <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="问题类型">
+        {REPORT_CATEGORIES.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={category === c.id}
+            onClick={() => setCategory(c.id)}
+            className={`min-h-11 rounded-[4px] border px-3.5 text-sm font-medium transition-colors ${
+              category === c.id
+                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+            }`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <input
+        type="text"
+        value={note}
+        onChange={(e) => setNote(e.target.value.slice(0, 200))}
+        maxLength={200}
+        placeholder="补充一句（可选），如：听到的是 a"
+        aria-label="补充说明（可选）"
+        className="mt-2.5 min-h-11 w-full rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-3 text-[15px] text-[var(--text)] placeholder:text-[var(--dim)]"
+      />
+      {state === "error" && (
+        <p className="mt-1.5 text-sm text-[var(--bad)]" role="alert">
+          {errorText}
+        </p>
+      )}
+      <div className="mt-2.5 flex items-center gap-4">
+        <button
+          type="button"
+          disabled={!category || state === "sending"}
+          onClick={() => void submit()}
+          className="btn-block hvr-primary min-h-11 rounded-[4px] bg-[var(--accent)] px-5 text-[15px] font-medium text-[var(--on-accent)] disabled:opacity-40"
+        >
+          {state === "sending" ? "提交中…" : "提交反馈"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="hvr-link inline-flex min-h-11 items-center text-sm text-[var(--dim)]"
+        >
+          取消
+        </button>
+      </div>
     </div>
   );
 }

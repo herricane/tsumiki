@@ -172,6 +172,14 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 | `POST /api/progress/reset` | 重置进度（保留设置） |
 | `POST /api/account/export` | 导出本人全部数据（JSON，不含密码/令牌哈希） |
 | `POST /api/account/delete` | 删除账号与全部数据（须确认词；有密码账号须验密码） |
+| `POST /api/reports/question` | 题目反馈（登录后）：`{category, note?, exerciseKey, lessonId, exerciseType, prompt?, expectedAnswer?, audioText?, mode?}`，category 为 wrong_answer/wrong_audio/unclear/other；每用户 10 次/小时、30 次/天，同题同类 24 小时内去重 |
+
+题目反馈存 D1 `question_reports` 表（status: open/resolved/ignored）。维护者查看未处理反馈：
+
+```bash
+npx wrangler d1 execute tsumiki --remote --command "SELECT id, datetime(created_at/1000,'unixepoch','+8 hours') AS time, category, lesson_id, exercise_type, prompt, expected_answer, audio_text, note FROM question_reports WHERE status='open' ORDER BY created_at DESC LIMIT 50"
+# 处理完标记：UPDATE question_reports SET status='resolved' WHERE id IN (...)
+```
 
 ## 数据来源与许可
 
