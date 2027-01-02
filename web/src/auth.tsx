@@ -193,6 +193,7 @@ function PitchDemo() {
 // sample 連勝 at 黄金 so the seal colors read at a glance.
 function AchievementDemo() {
   const def = ACHIEVEMENTS[0];
+  const def2 = ACHIEVEMENTS[1];
   const rank = 3;
   const value = 71;
   if (!def) return null;
@@ -202,7 +203,7 @@ function AchievementDemo() {
   return (
     <div>
       <div className="flex items-center gap-4">
-        <AchievementMedallion def={def} rank={rank} size={64} />
+        <AchievementMedallion def={def} rank={rank} size={72} />
         <div className="min-w-0 flex-1">
           {/* Same fixed three-row layout as the real wall: name /
               rank+pips / condition (2027-01-02). */}
@@ -229,8 +230,24 @@ function AchievementDemo() {
           </p>
         </div>
       </div>
+      {def2 && (
+        <div className="mt-6 flex items-center gap-4 border-t border-[var(--border)] pt-5">
+          <AchievementMedallion def={def2} rank={2} size={48} />
+          <div className="min-w-0 flex-1">
+            <p className="jp-serif text-lg font-semibold leading-snug">
+              <AchievementName def={def2} />
+            </p>
+            <p className="mt-1 flex items-center gap-3">
+              <span className="text-sm font-semibold leading-none" style={{ color: rankInkColor(2) }}>
+                白银
+              </span>
+              <span className="text-sm text-[var(--dim)]">{def2.condition}</span>
+            </p>
+          </div>
+        </div>
+      )}
       <ol aria-label="段位阶梯：青铜、白银、黄金、白金、翡翠、钻石、大师、宗师、英杰，英杰之后无限刷新"
-        className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        className="mt-6 flex flex-wrap items-center gap-x-3.5 gap-y-2.5">
         {RANK_NAMES.map((name, i) => (
           <li key={name} className="flex items-center gap-1.5 text-[13px]">
             <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full"
@@ -345,7 +362,7 @@ function Landing({ go }: { go: (v: View) => void }) {
                   const active = effDemo === i;
                   return (
                     <div key={p.tab} aria-hidden={!active} inert={!active}
-                      className={`demo-panel col-start-1 row-start-1 flex flex-col ${active ? "demo-panel-active" : "pointer-events-none"}`}>
+                      className={`demo-panel col-start-1 row-start-1 flex flex-col justify-between ${active ? "demo-panel-active" : "pointer-events-none"}`}>
                       <p className="text-sm font-semibold text-[var(--yamabuki-text)]">{p.tag}</p>
                       <div className="mt-2">
                         {i === 0 ? (
@@ -353,7 +370,12 @@ function Landing({ go }: { go: (v: View) => void }) {
                         ) : i === 2 ? (
                           <AchievementDemo />
                         ) : (
-                          <p className="jp-serif text-[40px] font-semibold leading-tight">{p.glyph}</p>
+                          <div>
+                            <p className="jp-serif text-[48px] font-semibold leading-tight">{p.glyph}</p>
+                            <p className="mt-1 text-sm text-[var(--dim)]">
+                              <span className="jp">やすい</span> · い形容词
+                            </p>
+                          </div>
                         )}
                       </div>
                       {i !== 2 && (
@@ -373,7 +395,19 @@ function Landing({ go }: { go: (v: View) => void }) {
                           ))}
                         </ul>
                       )}
-                      <p className="mt-auto pt-4 text-sm leading-relaxed text-[var(--dim)]">{p.note}</p>
+                      {i === 0 && (
+                        <p className="mt-5 border-t border-[var(--border)] pt-3.5 text-sm leading-relaxed text-[var(--dim)]">
+                          听辨还会练：<span className="jp font-semibold text-[var(--text)]">おばさん</span> 与
+                          <span className="jp font-semibold text-[var(--text)]">おばあさん</span> 只差一个长音
+                        </p>
+                      )}
+                      {i === 1 && (
+                        <p className="mt-5 border-t border-[var(--border)] pt-3.5 text-sm leading-relaxed text-[var(--dim)]">
+                          课里还会标：<span className="jp-serif font-semibold text-[var(--text)]">会社</span> 是公司，
+                          <span className="jp-serif font-semibold text-[var(--text)]">手紙</span> 是信
+                        </p>
+                      )}
+                      <p className="pt-4 text-sm leading-relaxed text-[var(--dim)]">{p.note}</p>
                     </div>
                   );
                 })}

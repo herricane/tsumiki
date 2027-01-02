@@ -521,23 +521,21 @@ body {
 }
 
 /* Hero demo panels: stacked in one grid cell (equal card height),
-   cross-fading with a slight rise on tab switch. */
+   pure cross-fade on tab switch — no movement (user feedback
+   2027-01-02: the rise felt bouncy). */
 .demo-panel {
   opacity: 0;
   visibility: hidden;
-  transform: translateY(6px);
-  transition: opacity 0.24s ease, transform 0.24s ease, visibility 0s linear 0.24s;
+  transition: opacity 0.28s ease, visibility 0s linear 0.28s;
 }
 .demo-panel-active {
   opacity: 1;
   visibility: visible;
-  transform: none;
-  transition: opacity 0.24s ease, transform 0.24s ease, visibility 0s;
+  transition: opacity 0.28s ease, visibility 0s;
 }
 @media (prefers-reduced-motion: reduce) {
   .demo-panel,
   .demo-panel-active {
-    transform: none;
     transition: none;
   }
 }
