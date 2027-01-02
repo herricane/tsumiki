@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/home-desktop.svg?v=4" alt="Tsumiki 首页（桌面端）" width="74%"><img src="docs/images/home-mobile.svg?v=3" alt="Tsumiki 登录后课程总览（手机端，演示进度）" width="25%">
+  <img src="docs/images/home-desktop.svg?v=4" alt="Tsumiki 首页（桌面端）" width="70%">&nbsp;&nbsp;&nbsp;&nbsp;<img src="docs/images/home-mobile.svg?v=3" alt="Tsumiki 登录后课程总览（手机端，演示进度）" width="23.6%">
 </p>
 
 <p align="center"><sub>桌面端首页 · 手机端课程总览（演示进度）——免费注册，手机和电脑打开是同一份进度</sub></p>
