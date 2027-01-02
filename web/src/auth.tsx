@@ -58,6 +58,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Password-reset links must render even when this browser still
+  // holds a session (the reset revokes it server-side anyway).
+  const path = window.location.pathname;
+  if (path === "/reset-password" || path === "/forgot-password") {
+    return <SignedOut />;
+  }
   if (state === "loading") {
     return (
       <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
@@ -69,19 +75,30 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-type View = "home" | "login" | "register";
+type View = "home" | "login" | "register" | "forgot" | "reset";
+const VIEW_PATHS: Record<View, string> = {
+  home: "/",
+  login: "/login",
+  register: "/register",
+  forgot: "/forgot-password",
+  reset: "/reset-password",
+};
 function SignedOut() {
   const [view, setView] = useState<View>(() => {
     const p = window.location.pathname;
     if (p === "/login") return "login";
     if (p === "/register") return "register";
+    if (p === "/forgot-password") return "forgot";
+    if (p === "/reset-password") return "reset";
     return "home";
   });
   const go = (v: View) => {
     setView(v);
-    window.history.pushState(null, "", v === "home" ? "/" : `/${v}`);
+    window.history.pushState(null, "", VIEW_PATHS[v]);
     window.scrollTo(0, 0);
   };
+  if (view === "forgot") return <ForgotPage go={go} />;
+  if (view === "reset") return <ResetPage go={go} />;
   if (view !== "home") return <LoginPage mode={view} go={go} />;
   return <Landing go={go} />;
 }
@@ -384,6 +401,158 @@ function TurnstileWidget({
   return <div ref={boxRef} className="mt-4" aria-label="人机验证" />;
 }
 
+const inputClass =
+  "mt-1.5 min-h-11 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+const primaryClass =
+  "btn-block hvr-primary mt-5 min-h-11 w-full rounded-[4px] bg-[var(--accent)] px-6 py-3 text-base font-medium text-[var(--on-accent)] disabled:opacity-50";
+const linkClass =
+  "hvr-link mt-2 inline-flex min-h-11 items-center text-base text-[var(--accent)] underline underline-offset-4";
+
+function AuthShell({ title, sub, go, children }: {
+  title: string;
+  sub: string;
+  go: (v: View) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
+      <main className="view-in mx-auto w-full max-w-md px-6 pb-safe pt-10 md:pt-14">
+        <button type="button" onClick={() => go("home")} className="hvr-link flex min-h-11 items-center gap-1.5 text-base text-[var(--accent)]"><HomeIcon /> Tsumiki 首页</button>
+        <h1 className="zh-serif mt-2 text-[32px] font-semibold leading-snug">{title}</h1>
+        <p className="mt-2 text-base leading-relaxed text-[var(--dim)]">{sub}</p>
+        {children}
+        <footer className="mt-10 flex flex-wrap gap-x-6 gap-y-2 border-t border-[var(--border)] py-6 text-sm text-[var(--dim)]">
+          <a href="/privacy" className="hvr-link text-[var(--accent)]">隐私政策</a>
+          <a href="/terms" className="hvr-link text-[var(--accent)]">用户协议</a>
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+function ForgotPage({ go }: { go: (v: View) => void }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+
+  function submit(ev: FormEvent) {
+    ev.preventDefault();
+    setBusy(true);
+    setError("");
+    apiPost("/api/auth/forgot-password", { email: email.trim() })
+      .then(() => setSent(true))
+      .catch((e) => setError(e instanceof ApiError ? e.message : "出了点问题，请稍后重试。"))
+      .finally(() => setBusy(false));
+  }
+
+  return (
+    <AuthShell title="找回密码" sub="输入注册时用的邮箱，我们会发送一封带重置链接的邮件。" go={go}>
+      {sent ? (
+        <div className="mt-6">
+          <p role="status" className="text-base leading-relaxed">
+            如该邮箱已注册，重置链接已发送到该邮箱，请查收。链接 30 分钟内有效，只能使用一次；没收到的话检查一下垃圾邮件箱。
+          </p>
+          <button type="button" onClick={() => go("login")} className={linkClass}>
+            返回登录
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-6">
+          <label htmlFor="forgot-email" className="text-base font-medium">邮箱</label>
+          <input id="forgot-email" type="email" autoComplete="email" required value={email}
+            onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={inputClass} />
+          <button type="submit" disabled={busy} className={primaryClass}>
+            {busy ? "正在发送…" : "发送重置链接"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => go("login")} className={linkClass}>
+            想起来了，返回登录
+          </button>
+          {error && (
+            <p role="alert" className="mt-6 text-base text-[var(--bad)]">{error}</p>
+          )}
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
+function ResetPage({ go }: { go: (v: View) => void }) {
+  const [token] = useState(() =>
+    new URLSearchParams(window.location.search).get("token") ?? "",
+  );
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState("");
+
+  function submit(ev: FormEvent) {
+    ev.preventDefault();
+    if (password !== confirm) {
+      setError("两次输入的密码不一致。");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    apiPost("/api/auth/reset-password", { token, newPassword: password })
+      .then(() => {
+        // Reset revoked every session; drop the local identity too
+        // and scrub the spent token from the address bar.
+        forgetAuth();
+        clearSnapshot();
+        window.history.replaceState(null, "", "/reset-password");
+        setDone(true);
+      })
+      .catch((e) => setError(e instanceof ApiError ? e.message : "出了点问题，请稍后重试。"))
+      .finally(() => setBusy(false));
+  }
+
+  return (
+    <AuthShell title="设置新密码" sub="重置成功后，你在所有设备上的登录都会失效，需要用新密码重新登录。" go={go}>
+      {done ? (
+        <div className="mt-6">
+          <p role="status" className="text-base leading-relaxed">
+            密码已重置，请用新密码登录。
+          </p>
+          <button type="button" onClick={() => go("login")} className={linkClass}>
+            去登录
+          </button>
+        </div>
+      ) : !token ? (
+        <div className="mt-6">
+          <p role="alert" className="text-base leading-relaxed">
+            这个链接缺少重置凭证，可能已过期或被截断。请重新申请一封找回邮件。
+          </p>
+          <button type="button" onClick={() => go("forgot")} className={linkClass}>
+            重新申请重置链接
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-6">
+          <label htmlFor="reset-password" className="text-base font-medium">新密码</label>
+          <input id="reset-password" type="password" required minLength={8} value={password}
+            autoComplete="new-password"
+            onChange={(e) => setPassword(e.target.value)} placeholder="至少 8 位" className={inputClass} />
+          <label htmlFor="reset-confirm" className="mt-4 block text-base font-medium">再次输入新密码</label>
+          <input id="reset-confirm" type="password" required minLength={8} value={confirm}
+            autoComplete="new-password"
+            onChange={(e) => setConfirm(e.target.value)} placeholder="至少 8 位" className={inputClass} />
+          <button type="submit" disabled={busy} className={primaryClass}>
+            {busy ? "正在重置…" : "重置密码"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => go("forgot")} className={linkClass}>
+            链接过期了？重新申请
+          </button>
+          {error && (
+            <p role="alert" className="mt-6 text-base text-[var(--bad)]">{error}</p>
+          )}
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
 function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: (v: View) => void }) {
   const [token] = useState(() =>
     new URLSearchParams(window.location.search).get("token"),
@@ -446,11 +615,6 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
     });
   }
 
-  const inputClass =
-    "mt-1.5 min-h-11 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
-  const primaryClass =
-    "btn-block hvr-primary mt-5 min-h-11 w-full rounded-[4px] bg-[var(--accent)] px-6 py-3 text-base font-medium text-[var(--on-accent)] disabled:opacity-50";
-
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <main className="view-in mx-auto w-full max-w-md px-6 pb-safe pt-10 md:pt-14">
@@ -460,7 +624,7 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
         </h1>
         <p className="mt-2 text-base leading-relaxed text-[var(--dim)]">
           用邮箱注册登录，学习进度在手机和电脑之间同步。
-          {mode === "register" && "目前暂不支持邮箱找回密码，请妥善保存你的密码。"}
+          {mode === "register" && "忘记密码时可用邮箱找回，请确保邮箱是你本人可用的。"}
         </p>
 
         {token ? (
@@ -509,11 +673,18 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
           <button type="submit" disabled={busy || (mode === "register" && !agreed)} className={primaryClass}>
             {busy ? "请稍候…" : mode === "register" ? "注册并登录" : "登录"}
           </button>
-          <button type="button" disabled={busy}
-            onClick={() => { const next = mode === "login" ? "register" : "login"; setMode(next); window.history.pushState(null, "", `/${next}`); setError(""); }}
-            className="hvr-link mt-2 inline-flex min-h-11 items-center text-base text-[var(--accent)] underline underline-offset-4">
-            {mode === "login" ? "还没有账号？注册" : "已有账号？登录"}
-          </button>
+          <div className="flex flex-wrap items-center gap-x-6">
+            <button type="button" disabled={busy}
+              onClick={() => { const next = mode === "login" ? "register" : "login"; setMode(next); window.history.pushState(null, "", `/${next}`); setError(""); }}
+              className={linkClass}>
+              {mode === "login" ? "还没有账号？注册" : "已有账号？登录"}
+            </button>
+            {mode === "login" && (
+              <button type="button" disabled={busy} onClick={() => go("forgot")} className={linkClass}>
+                忘记密码？
+              </button>
+            )}
+          </div>
         </form>
         {(providers.google || providers.github) && (
           <div className="mt-6 flex gap-3 border-t border-[var(--border)] pt-5">

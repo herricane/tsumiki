@@ -1,5 +1,6 @@
 // Email + password accounts (open registration), Google/GitHub OAuth,
-// and one-time admin login links as the no-mail-service fallback.
+// password reset by emailed single-use link (Resend), and one-time
+// admin login links as the no-mail-service fallback.
 // The old email one-time-code sign-in is retired: its routes answer
 // 410 Gone (see index.ts) and no code is issued or verified here.
 //
@@ -34,6 +35,12 @@ const LOGIN_COOLDOWNS: Array<[failures: number, cooldownMs: number]> = [
   [5, 60 * 1000],
 ];
 const REGISTER_PER_IP_HOUR = 20;
+// Password-reset mail caps (per submitted email / per IP, per hour).
+// Excess requests still answer neutrally, they just send nothing,
+// so the caps cannot be used to probe account existence.
+const RESET_PER_EMAIL_HOUR = 3;
+const RESET_PER_IP_HOUR = 10;
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 // Global per-email login-failure ceiling (distributed stuffing cap).
 // High enough that locking a victim out needs sustained effort, and
 // the window slides so recovery is automatic.
@@ -282,6 +289,16 @@ async function ensureAuthSchema(env: Env): Promise<void> {
     window_start INTEGER NOT NULL,
     locked_until INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL)`).run();
+  // Password-reset tokens: HMAC hash only, single use, 30 min TTL.
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER)`).run();
+  await env.DB.prepare(
+    "CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id)",
+  ).run();
   migrated = true;
 }
 function b64(bytes: Uint8Array): string {
@@ -364,6 +381,7 @@ export async function pruneAuthRecords(env: Env): Promise<void> {
     env.DB.prepare("DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at <= ? LIMIT 1000)").bind(Date.now()),
     env.DB.prepare("DELETE FROM otp_codes WHERE id IN (SELECT id FROM otp_codes WHERE expires_at < ? LIMIT 1000)").bind(cutoff),
     env.DB.prepare("DELETE FROM login_tokens WHERE token_hash IN (SELECT token_hash FROM login_tokens WHERE expires_at < ? LIMIT 1000)").bind(cutoff),
+    env.DB.prepare("DELETE FROM password_reset_tokens WHERE token_hash IN (SELECT token_hash FROM password_reset_tokens WHERE expires_at < ? LIMIT 1000)").bind(cutoff),
   ]);
 }
 
@@ -396,7 +414,7 @@ function tooMany(message: string, retryAfterSec = 60): AuthError {
 async function guardRateLimit(
   env: Env,
   request: Request,
-  kind: "login" | "register" | "login_link",
+  kind: "login" | "register" | "login_link" | "forgot" | "reset",
   email?: string,
 ): Promise<{ ipHash: string; emailHash: string | null }> {
   const ipHash = await identifierHash(env, "ip", clientIp(request));
@@ -405,8 +423,10 @@ async function guardRateLimit(
   // against the email key would let anyone lock the account owner
   // out by flooding their address; email-level abuse is capped by
   // the D1 failure ceiling in loginPassword instead.
+  // forgot/reset reuse the existing bindings (same free-plan wall):
+  // forgot shares the login-link bucket, reset shares login's.
   const checks: Array<[RateLimit | undefined, string]> =
-    kind === "login"
+    kind === "login" || kind === "reset"
       ? [[env.LOGIN_IP_LIMITER, `ip:${ipHash}`]]
       : kind === "register"
         ? [[env.REGISTER_IP_LIMITER, `ip:${ipHash}`]]
@@ -537,6 +557,13 @@ async function clearLoginFailures(env: Env, pairHash: string): Promise<void> {
 const DUMMY_PASSWORD_HASH =
   "pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
+function assertPasswordStrength(password: string, email: string): void {
+  if (password.length < 8) throw new AuthError(400, "weak_password", "密码至少 8 位。");
+  if (COMMON_PASSWORDS.has(password.toLowerCase()) || password.toLowerCase() === email.split("@")[0]) {
+    throw new AuthError(400, "weak_password", "这个密码太常见了，请换一个。");
+  }
+}
+
 export async function register(
   env: Env,
   request: Request,
@@ -546,10 +573,7 @@ export async function register(
 ) {
   await ensureAuthSchema(env);
   const email = rawEmail.trim().toLowerCase();
-  if (password.length < 8) throw new AuthError(400, "weak_password", "密码至少 8 位。");
-  if (COMMON_PASSWORDS.has(password.toLowerCase()) || password.toLowerCase() === email.split("@")[0]) {
-    throw new AuthError(400, "weak_password", "这个密码太常见了，请换一个。");
-  }
+  assertPasswordStrength(password, email);
   const { ipHash, emailHash } = await guardRateLimit(env, request, "register", email);
   await verifyTurnstile(env, request, turnstileToken);
   const existing = await first<AuthedUser & { password_hash: string | null }>(env.DB, "SELECT id,email,password_hash FROM users WHERE email=?", email);
@@ -654,12 +678,7 @@ export async function changePassword(
   const row = await first<{ password_hash: string | null }>(
     env.DB, "SELECT password_hash FROM users WHERE id=?", user.id);
   if (!row) throw new AuthError(404, "user_not_found", "账号不存在。");
-  if (input.newPassword.length < 8) {
-    throw new AuthError(400, "weak_password", "新密码至少 8 位。");
-  }
-  if (COMMON_PASSWORDS.has(input.newPassword.toLowerCase())) {
-    throw new AuthError(400, "weak_password", "这个密码太常见了，请换一个。");
-  }
+  assertPasswordStrength(input.newPassword, user.email);
   if (!row.password_hash) {
     // Setting a first password turns a possibly-stolen session into
     // permanent control, so require a fresh sign-in (<= 30 min).
@@ -694,6 +713,198 @@ export async function changePassword(
 export async function logoutAll(env: Env, user: AuthedUser): Promise<{ ok: true }> {
   await ensureAuthSchema(env);
   await run(env.DB, "DELETE FROM sessions WHERE user_id=?", user.id);
+  return { ok: true };
+}
+
+// ---- Password reset by email (Resend) ----
+// The forgot endpoint always answers the same neutral success,
+// whether or not the account exists, the caps are hit, or mail is
+// unconfigured. The lookup/token/mail work runs in waitUntil so
+// response timing cannot reveal account existence either. Tokens
+// are 32 random bytes, stored as HMAC hashes, single use, 30 min.
+function resetLinkOrigin(env: Env, request: Request): string {
+  if (env.APP_ORIGIN) return env.APP_ORIGIN.replace(/\/$/, "");
+  const url = new URL(request.url);
+  // Local development mails link back to the dev server; every
+  // other host canonicalizes to the production domain so a link
+  // can never be poisoned via an alternate routed hostname.
+  // Self-hosters set APP_ORIGIN to their own origin.
+  if (url.hostname === "localhost" || url.hostname === "127.0.0.1") {
+    return url.origin;
+  }
+  return "https://tsumiki.top";
+}
+
+async function sendResetMail(env: Env, email: string, link: string): Promise<boolean> {
+  const base = (env.RESEND_API_BASE_URL ?? "https://api.resend.com").replace(/\/$/, "");
+  const text = [
+    "你好，",
+    "",
+    "我们收到了重置積み木 Tsumiki 账号密码的请求。点击下面的链接设置新密码：",
+    "",
+    link,
+    "",
+    "链接 30 分钟内有效，且只能使用一次。重置成功后，你在所有设备上的登录都会失效，需要用新密码重新登录。",
+    "",
+    "如果这不是你本人的操作，请忽略这封邮件，你的密码不会被修改。",
+    "",
+    "積み木 Tsumiki",
+  ].join("\n");
+  const html = [
+    "<p>你好，</p>",
+    "<p>我们收到了重置積み木 Tsumiki 账号密码的请求。点击下面的链接设置新密码：</p>",
+    `<p><a href="${link}">重置密码</a></p>`,
+    `<p style="color:#666;font-size:13px">${link}</p>`,
+    "<p>链接 30 分钟内有效，且只能使用一次。重置成功后，你在所有设备上的登录都会失效，需要用新密码重新登录。</p>",
+    "<p>如果这不是你本人的操作，请忽略这封邮件，你的密码不会被修改。</p>",
+    "<p>積み木 Tsumiki</p>",
+  ].join("\n");
+  const res = await fetch(`${base}/emails`, {
+    method: "POST",
+    signal: AbortSignal.timeout(10000),
+    headers: {
+      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      from: env.RESET_FROM ?? "積み木 Tsumiki <no-reply@tsumiki.top>",
+      to: [email],
+      subject: "重置你的積み木 Tsumiki 密码",
+      text,
+      html,
+    }),
+  });
+  if (!res.ok) {
+    // Never log the link/token; status alone is enough to debug.
+    console.warn("resend send failed", res.status);
+    return false;
+  }
+  return true;
+}
+
+export async function forgotPassword(
+  env: Env,
+  request: Request,
+  rawEmail: string,
+  ctx: ExecutionContext,
+): Promise<{ ok: true }> {
+  await ensureAuthSchema(env);
+  const email = rawEmail.trim().toLowerCase();
+  const { ipHash, emailHash } = await guardRateLimit(env, request, "forgot", email);
+  // D1 second wall, counted for every submitted address (account or
+  // not) so the counts themselves reveal nothing. Requests already
+  // over a cap are NOT recorded, so flooding an address cannot keep
+  // its window full forever — the cap drains an hour after the last
+  // accepted request.
+  const [emailCount, ipCount] = await Promise.all([
+    countAttempts(env, "password_reset", "identifier_hash", emailHash!, 60 * 60 * 1000),
+    countAttempts(env, "password_reset", "ip_hash", ipHash, 60 * 60 * 1000),
+  ]);
+  const overCap = emailCount >= RESET_PER_EMAIL_HOUR || ipCount >= RESET_PER_IP_HOUR;
+  if (!overCap) await recordAttempt(env, "password_reset", emailHash!, ipHash);
+  const work = async () => {
+    try {
+      if (overCap) return;
+      if (!env.RESEND_API_KEY) {
+        console.warn("forgot-password: RESEND_API_KEY not configured, mail skipped");
+        return;
+      }
+      // Global mail budget (approximate, like the other counters):
+      // Resend free tier is 100/day; skip sending past ~80 sent in
+      // 24h so a distributed flood cannot burn the quota real
+      // users need (attempts are hashed, kind=password_reset_mail).
+      const sentRow = await first<{ n: number }>(
+        env.DB,
+        "SELECT COUNT(*) AS n FROM auth_attempts WHERE kind='password_reset_mail' AND created_at>?",
+        Date.now() - 24 * 60 * 60 * 1000,
+      );
+      if ((sentRow?.n ?? 0) >= 80) {
+        console.warn("forgot-password: daily mail budget reached, mail skipped");
+        return;
+      }
+      // Policy: any account may recover via its registered inbox,
+      // including passwordless OAuth accounts (their email was
+      // verified by the provider; inbox control is the proof).
+      const user = await first<AuthedUser>(
+        env.DB, "SELECT id,email FROM users WHERE email=?", email);
+      if (!user) return;
+      const token = randomToken();
+      const now = Date.now();
+      // A fresh request invalidates earlier unused links.
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE password_reset_tokens SET used_at=? WHERE user_id=? AND used_at IS NULL",
+        ).bind(now, user.id),
+        env.DB.prepare(
+          "INSERT INTO password_reset_tokens (token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)",
+        ).bind(
+          await hmacHex(requireSecret(env), `password-reset:${token}`),
+          user.id, now, now + RESET_TOKEN_TTL_MS,
+        ),
+      ]);
+      const link = `${resetLinkOrigin(env, request)}/reset-password?token=${encodeURIComponent(token)}`;
+      if (await sendResetMail(env, user.email, link)) {
+        await recordAttempt(env, "password_reset_mail", emailHash!, ipHash);
+      }
+    } catch (e) {
+      // Neutral response already sent; log the error class only,
+      // never the raw object (it must not carry link/token/email).
+      console.warn("forgot-password work failed", e instanceof Error ? e.name : "unknown");
+    }
+  };
+  ctx.waitUntil(work());
+  return { ok: true };
+}
+
+export async function resetPassword(
+  env: Env,
+  request: Request,
+  token: string,
+  newPassword: string,
+): Promise<{ ok: true }> {
+  await ensureAuthSchema(env);
+  await guardRateLimit(env, request, "reset");
+  const invalid = () =>
+    new AuthError(400, "invalid_token", "重置链接无效或已过期，请重新申请。");
+  if (!token) throw invalid();
+  const tokenHash = await hmacHex(requireSecret(env), `password-reset:${token}`);
+  const row = await first<{ user_id: string; email: string; expires_at: number; used_at: number | null }>(
+    env.DB,
+    `SELECT t.user_id, u.email, t.expires_at, t.used_at
+       FROM password_reset_tokens t JOIN users u ON u.id = t.user_id
+      WHERE t.token_hash = ?`,
+    tokenHash,
+  );
+  if (!row || row.used_at !== null || row.expires_at <= Date.now()) throw invalid();
+  // Validate + hash the new password BEFORE touching the token, so
+  // a weak password does not burn the link and no slow work sits
+  // between claiming the token and committing the reset.
+  assertPasswordStrength(newPassword, row.email);
+  const passwordHash = await hashPassword(newPassword);
+  const now = Date.now();
+  // One atomic batch: every write is guarded on this token still
+  // being unused and unexpired, and the claim itself is one of the
+  // statements — a concurrent reset with the same token serializes
+  // behind this transaction and then matches zero rows everywhere.
+  const guard = `EXISTS (SELECT 1 FROM password_reset_tokens
+                   WHERE token_hash=? AND used_at IS NULL AND expires_at>?)`;
+  const results = await env.DB.batch([
+    // Kill other live links first, under the same guard: replaying
+    // a spent token matches zero rows here too, so it cannot kill
+    // a fresh link the owner just requested.
+    env.DB.prepare(
+      `UPDATE password_reset_tokens SET used_at=?
+        WHERE user_id=? AND token_hash<>? AND used_at IS NULL AND ${guard}`,
+    ).bind(now, row.user_id, tokenHash, tokenHash, now),
+    env.DB.prepare(`UPDATE users SET password_hash=? WHERE id=? AND ${guard}`)
+      .bind(passwordHash, row.user_id, tokenHash, now),
+    env.DB.prepare(`DELETE FROM sessions WHERE user_id=? AND ${guard}`)
+      .bind(row.user_id, tokenHash, now),
+    env.DB.prepare(
+      "UPDATE password_reset_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?",
+    ).bind(now, tokenHash, now),
+  ]);
+  if ((results[3]?.meta.changes ?? 0) === 0) throw invalid();
   return { ok: true };
 }
 
@@ -777,6 +988,7 @@ export async function deleteAccount(
     byUser("progress"),
     byUser("sessions"),
     byUser("oauth_accounts"),
+    byUser("password_reset_tokens"),
     db.prepare("DELETE FROM login_tokens WHERE email=?").bind(row.email),
     db.prepare("DELETE FROM otp_codes WHERE email=?").bind(row.email),
     db.prepare("DELETE FROM users WHERE id=?").bind(user.id),

@@ -2635,7 +2635,7 @@ function SettingsView({
             </p>
             {confirmLogoutAll ? (
               <p className="mt-3 text-base leading-relaxed">
-                确定要在所有设备上退出吗？退出后需要用密码重新登录，目前暂不支持邮箱找回密码。
+                确定要在所有设备上退出吗？退出后需要用密码重新登录；忘记密码可在登录页用邮箱找回。
                 <span className="mt-2 flex flex-wrap gap-x-6">
                   <button
                     type="button"

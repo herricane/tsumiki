@@ -11,6 +11,8 @@
 //   POST /api/auth/verify-otp    retired -> 410 Gone
 //   POST /api/auth/register      {email, password, turnstileToken?}
 //   POST /api/auth/login         {email, password, turnstileToken?}
+//   POST /api/auth/forgot-password {email}  (always neutral ok)
+//   POST /api/auth/reset-password  {token, newPassword}
 //   POST /api/auth/login-link    {token}              -> session cookie
 //   POST /api/auth/logout
 //   POST /api/auth/logout-all    (revoke every session)
@@ -37,6 +39,7 @@ import {
   clearSessionCookie,
   deleteAccount,
   exportAccountData,
+  forgotPassword,
   loginPassword,
   logout,
   logoutAll,
@@ -45,6 +48,7 @@ import {
   oauthStart,
   register,
   requireUser,
+  resetPassword,
   pruneAuthRecords,
   turnstileSiteKey,
   useLoginLink,
@@ -130,8 +134,13 @@ const changePasswordSchema = z.object({
   currentPassword: z.string().max(200).optional(),
   newPassword: z.string().min(1).max(200),
 });
+const forgotPasswordSchema = z.object({ email: z.string().email().max(254) });
+const resetPasswordSchema = z.object({
+  token: z.string().min(1).max(200),
+  newPassword: z.string().min(1).max(200),
+});
 
-async function handleApi(request: Request, env: Env): Promise<Response> {
+async function handleApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -175,6 +184,17 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       const { email, password, turnstileToken } = await parseBody(request, passwordSchema);
       const { user, cookie } = await loginPassword(env, request, email, password, turnstileToken);
       return json({ ok: true, user }, 200, { "set-cookie": cookie });
+    }
+    if (path === "/api/auth/forgot-password" && method === "POST") {
+      const { email } = await parseBody(request, forgotPasswordSchema);
+      // Always the same neutral ok (no account-existence oracle).
+      return json(await forgotPassword(env, request, email, ctx));
+    }
+    if (path === "/api/auth/reset-password" && method === "POST") {
+      const { token, newPassword } = await parseBody(request, resetPasswordSchema);
+      const result = await resetPassword(env, request, token, newPassword);
+      // All sessions were revoked server-side; clear this cookie too.
+      return json(result, 200, { "set-cookie": clearSessionCookie() });
     }
     if (path === "/api/auth/providers" && method === "GET") {
       return json({ ...oauthProviders(env), turnstileSiteKey: turnstileSiteKey(env) });
@@ -287,10 +307,10 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
-      return handleApi(request, env);
+      return handleApi(request, env, ctx);
     }
     // Static assets + SPA fallback (configured in wrangler.toml).
     // Page security headers (incl. CSP) come from web/public/_headers.

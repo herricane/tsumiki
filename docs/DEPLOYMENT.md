@@ -86,6 +86,11 @@ npx wrangler d1 execute tsumiki --local --file=login-link.sql
      npx wrangler secret put GITHUB_CLIENT_ID
      npx wrangler secret put GITHUB_CLIENT_SECRET
      ```
+   - **找回密码邮件（Resend，可选）**：在 [Resend](https://resend.com) 添加并验证你的发信域名（DKIM/SPF/DMARC 记录写进 DNS），创建 Sending access 的 API Key 后：
+     ```bash
+     npx wrangler secret put RESEND_API_KEY
+     ```
+     发件人默认为 `積み木 Tsumiki <no-reply@tsumiki.top>`，自托管请在 `wrangler.toml` 的 `[vars]` 设置 `RESET_FROM`（你已验证的域名地址）与 `APP_ORIGIN`（你的站点 origin，重置链接用）。不配 `RESEND_API_KEY` 时忘记密码接口仍返回中性成功、只是不发信。
 
 5. **构建并部署**
 
@@ -129,6 +134,7 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 - Google / GitHub OAuth 授权码流程，state cookie 防 CSRF；仅接受已验证邮箱（GitHub 无条件取 `/user/emails` 的 verified 地址）。首次第三方登录不按邮箱自动合并已有账号；已有账号须先登录，再在设置页显式绑定（`?bind=1`）。
 - 会话 cookie `HttpOnly; Secure; SameSite=Lax`，30 天；服务端只存 token 的 HMAC 哈希，退出登录即删行撤销。
 - 一次性登录链接同理只存哈希，单次使用。旧邮箱验证码登录已停用，`/api/auth/request-otp` 与 `/api/auth/verify-otp` 返回 410。
+- **找回密码**：`POST /api/auth/forgot-password` 恒定返回中性成功（账号不存在、超限流、未配邮件服务都一样），查号/签发/发信在 `waitUntil` 后台完成，响应时序不泄露账号是否存在；限流为每邮箱 3 次/小时、每 IP 10 次/小时（超限请求不记账、窗口自动排空），另有约 80 封/24 小时的全局发信预算保护 Resend 免费额度。重置 token 32 随机字节、只存 HMAC 哈希、30 分钟单次有效，新申请作废旧链接；`POST /api/auth/reset-password` 先校验弱口令再以单事务条件写完成改密+吊销全部会话+核销 token，重放已用 token 无任何副作用。无密码的 OAuth 账号也可经注册邮箱找回设密码（邮箱已经 provider 验证）。
 - 未登录只显示登录页；全部进度接口要求会话，且每个查询按 `user_id` 隔离。
 - 修改类请求校验 `Origin` 同源与 `Sec-Fetch-Site`（CSRF 防护）。
 - **防刷（免费档双墙）**：Workers Rate Limiting binding 粗限流——登录 60 次/分钟/IP、注册 10 次/分钟/IP、登录链接 10 次/分钟/IP（按机房近似计数，key 为标识符的 HMAC 哈希）；D1 第二道墙——登录失败按 (邮箱, IP) 对渐进冷却（15 分钟窗口内失败 5 次冷却 1 分钟、8 次 5 分钟、12 次 15 分钟，成功清零）、单邮箱失败 40 次/小时且来自 ≥5 个不同 IP 才触发上限（防单 IP 锁死真用户）、成功注册 20 次/小时/IP。故意不设「按邮箱计全部尝试」的限流，避免他人拿你的邮箱刷请求把你锁在门外；已注册邮箱的注册冲突返回 409 且不消耗配额。尝试记录只存邮箱/IP 的密钥哈希，保留 7 天（每日 Cron Trigger 清理）。不存在的账号登录同样跑 PBKDF2 等时校验，错误信息统一。常见弱口令（top 列表与邮箱前缀）注册/改密时拒绝。429 响应带 `Retry-After`。
@@ -147,6 +153,8 @@ npx wrangler d1 execute tsumiki --remote --file=seed.sql
 | `GET /api/health` | 健康检查 |
 | `POST /api/auth/register` | 邮箱注册 `{email, password, turnstileToken?}`（限流） |
 | `POST /api/auth/login` | 邮箱密码登录 `{email, password, turnstileToken?}`（限流+失败冷却） |
+| `POST /api/auth/forgot-password` | 申请找回密码 `{email}`（恒定中性成功，限流；重置链接经 Resend 发送） |
+| `POST /api/auth/reset-password` | 用邮件链接重置密码 `{token, newPassword}`（单次、30 分钟，成功吊销全部会话） |
 | `GET /api/auth/oauth/google` / `github` | 第三方登录跳转（`.../callback` 回调；`?bind=1` 为登录后显式绑定） |
 | `POST /api/auth/login-link` | 一次性链接登录 `{token}` |
 | `POST /api/auth/logout` | 退出登录 |

@@ -60,6 +60,18 @@ CREATE TABLE IF NOT EXISTS login_tokens (
   used_at INTEGER
 );
 
+-- Password-reset tokens (emailed link). Only the HMAC hash is
+-- stored; single use, 30 minute TTL, sessions revoked on reset.
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_password_reset_user
+  ON password_reset_tokens(user_id);
+
 -- One row per user: total XP (level is derived), study streak, the
 -- last local study date, gamification settings and counters.
 CREATE TABLE IF NOT EXISTS progress (

@@ -24,4 +24,19 @@ export interface Env {
    */
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+  /**
+   * Optional Resend API key (Worker secret) for password-reset
+   * mail. Unset = forgot-password answers neutrally but sends
+   * nothing (self-hosted runs without mail keep working).
+   */
+  RESEND_API_KEY?: string;
+  /** Sender for reset mail, e.g. "積み木 Tsumiki <no-reply@tsumiki.top>". */
+  RESET_FROM?: string;
+  /**
+   * Canonical origin for links in reset mail. Unset = the
+   * production host for known Tsumiki hosts, else request origin.
+   */
+  APP_ORIGIN?: string;
+  /** Resend API base override (local mail-capture testing only). */
+  RESEND_API_BASE_URL?: string;
 }
