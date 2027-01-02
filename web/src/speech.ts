@@ -35,8 +35,41 @@ function reportSpeechError(auto: boolean): void {
 }
 
 // ---- Sprite playback ----
+//
+// The sprite host does not honour Range requests (a Range GET returns
+// the full 19MB file with 200), so the element can only seek into the
+// part it has already buffered sequentially. On a cold cache (first
+// visit, new domain) a seek issued right after loadedmetadata lands
+// nowhere on Android WebViews: playback starts at 0 and every clip
+// sounds like the first one (「あ」) — reported 2027-01-02, all review
+// listening questions played "a". The sprite is therefore fetched
+// whole via fetch() and played from a blob: URL, where every seek is
+// local and exact. If that fetch fails, playback falls back to the
+// network URL but only after the target range is buffered, and the
+// seek position is verified before play() — playing the wrong slice
+// is worse than not playing.
 
 let audio: HTMLAudioElement | null = null;
+let spriteObjectUrl: string | null = null;
+let spriteFetch: Promise<string | null> | null = null;
+
+function fetchSpriteBlob(): Promise<string | null> {
+  if (spriteObjectUrl) return Promise.resolve(spriteObjectUrl);
+  if (!spriteFetch) {
+    spriteFetch = fetch(spriteUrl)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`sprite fetch ${res.status}`);
+        const blob = await res.blob();
+        spriteObjectUrl = URL.createObjectURL(blob);
+        return spriteObjectUrl;
+      })
+      .catch(() => {
+        spriteFetch = null; // allow a later retry
+        return null;
+      });
+  }
+  return spriteFetch;
+}
 let stopTimer: number | null = null;
 let playSeq = 0; // bumped per request; stale async completions check it
 let unlocked = false;
@@ -51,25 +84,28 @@ function finishPending(): void {
 
 function ensureAudio(): HTMLAudioElement {
   if (!audio) {
-    audio = new Audio(spriteUrl);
+    audio = new Audio(spriteObjectUrl ?? spriteUrl);
     audio.preload = "auto";
   }
   return audio;
 }
 
-// Start fetching the sprite early so the first tap can seek and play
-// immediately (seeking before metadata loads is ignored by WebViews).
+// Start downloading the sprite early (idle time, see App.tsx) so the
+// blob is ready before the first listening question. The immutable
+// cache header means this full download happens once per audio
+// version; later visits read it back from the HTTP cache.
 export function preloadJaAudio(): void {
   if (typeof window === "undefined") return;
-  const el = ensureAudio();
-  if (el.readyState === 0 && !el.error) el.load();
+  void fetchSpriteBlob();
 }
 
 // Call from the first user gesture: a muted play/pause inside the gesture
 // unlocks later programmatic plays (auto-played listening questions) on
 // WebViews that gate media playback per element.
 export function unlockJaAudio(): void {
-  if (typeof window === "undefined" || unlocked) return;
+  if (typeof window === "undefined") return;
+  void fetchSpriteBlob();
+  if (unlocked) return;
   const el = ensureAudio();
   const seqAtUnlock = playSeq;
   el.muted = true;
@@ -113,32 +149,93 @@ function waitForEvent(
   });
 }
 
+// Network-URL fallback only: wait until [from, to] is inside a
+// buffered range (or the whole file is buffered), because a seek
+// beyond the buffered region is silently dropped by WebViews when
+// the host ignores Range requests.
+async function waitBuffered(
+  el: HTMLAudioElement,
+  from: number,
+  to: number,
+  timeoutMs: number,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (el.readyState === 4) return true;
+    for (let i = 0; i < el.buffered.length; i++) {
+      if (el.buffered.start(i) <= from && el.buffered.end(i) >= to) {
+        return true;
+      }
+    }
+    if (el.error || Date.now() >= deadline) return false;
+    await new Promise((r) => window.setTimeout(r, 120));
+  }
+}
+
+// Seek and confirm the playhead actually landed near the target;
+// a dropped seek leaves currentTime at 0 (the 「あ」 bug). One retry
+// after a short settle, then give up rather than play a wrong slice.
+async function seekAndVerify(
+  el: HTMLAudioElement,
+  target: number,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    el.currentTime = target;
+    await waitForEvent(el, "seeked", 2000).catch(() => undefined);
+    if (Math.abs(el.currentTime - target) <= 0.4) return true;
+    await new Promise((r) => window.setTimeout(r, 300));
+  }
+  return Math.abs(el.currentTime - target) <= 0.4;
+}
+
 async function playClip(
   clip: [number, number],
 ): Promise<boolean> {
-  const el = ensureAudio();
   const seq = ++playSeq;
   finishPending();
+  audio?.pause(); // a newer tap silences the previous clip at once
   if (stopTimer !== null) {
     window.clearTimeout(stopTimer);
     stopTimer = null;
   }
   const [start, duration] = clip;
+  // Seek slightly into the silence gap before the slice: MP3 seeks
+  // in WebViews can land tens of ms late, which used to eat the
+  // attack of short single-kana clips and make them sound clipped.
+  // Slices also carry their own head/tail padding (see
+  // scripts/generate-audio.py), so the lead-in stays short.
+  const leadIn = Math.min(0.08, start);
+  const target = start - leadIn;
   try {
-    if (el.error) el.load(); // retry a previously failed load
-    if (el.readyState < 1) {
+    // Prefer the fully local blob; on a slow first download this
+    // waits for it (the button shows its playing state meanwhile)
+    // instead of seeking into an unbuffered network stream. The
+    // fetch keeps running in the background past the timeout.
+    const blobUrl = await Promise.race([
+      fetchSpriteBlob(),
+      new Promise<null>((r) => window.setTimeout(() => r(null), 45000)),
+    ]);
+    if (seq !== playSeq) return true; // superseded by a newer tap
+    const el = ensureAudio();
+    let needsLoad = Boolean(el.error); // retry a previously failed load
+    if (blobUrl && el.src !== blobUrl) {
+      el.src = blobUrl;
+      needsLoad = true;
+    }
+    if (needsLoad || el.readyState < 1) {
       el.load();
       await waitForEvent(el, "loadedmetadata", 8000);
     }
-    if (seq !== playSeq) return true; // superseded by a newer tap
+    if (seq !== playSeq) return true;
+    if (!blobUrl) {
+      const ready = await waitBuffered(el, target, start + duration, 20000);
+      if (seq !== playSeq) return true;
+      if (!ready) return false;
+    }
+    el.pause();
+    if (!(await seekAndVerify(el, target))) return false;
+    if (seq !== playSeq) return true;
     el.muted = false;
-    // Seek slightly into the silence gap before the slice: MP3 seeks
-    // in WebViews can land tens of ms late, which used to eat the
-    // attack of short single-kana clips and make them sound clipped.
-    // Slices also carry their own head/tail padding (see
-    // scripts/generate-audio.py), so the lead-in stays short.
-    const leadIn = Math.min(0.08, start);
-    el.currentTime = start - leadIn;
     await el.play();
     unlocked = true;
     if (seq !== playSeq) return true;
