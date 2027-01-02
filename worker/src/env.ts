@@ -12,6 +12,7 @@ export interface Env {
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   APP_NAME?: string;
+  APP_SHORT_NAME?: string;
   /** Hash of the current KP catalog (web KP_CATALOG_HASH). Only a
    *  catalog upload matching it may retire/restore SRS points. */
   CURRENT_CATALOG_HASH?: string;
@@ -30,7 +31,7 @@ export interface Env {
    * nothing (self-hosted runs without mail keep working).
    */
   RESEND_API_KEY?: string;
-  /** Sender for reset mail, e.g. "積み木 Tsumiki <no-reply@tsumiki.top>". */
+  /** Sender for reset mail, e.g. "My Site <no-reply@example.com>". */
   RESET_FROM?: string;
   /**
    * Canonical origin for links in reset mail. Unset = the

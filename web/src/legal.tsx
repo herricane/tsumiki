@@ -7,8 +7,9 @@
 
 import { useEffect } from "react";
 import { HomeIcon } from "./icons";
+import { SITE } from "./site-config";
 
-const ISSUES_URL = "https://github.com/herricane/tsumiki/issues";
+const ISSUES_URL = SITE.issuesUrl;
 const ISSUES_LABEL = "GitHub Issues";
 const UPDATED = "2027 年 1 月 2 日";
 
@@ -86,7 +87,7 @@ const TERMS: Section[] = [
   {
     title: "服务说明",
     body: [
-      "積み木 Tsumiki 是面向中文初学者的免费日语学习服务，供个人学习使用。目前不收费，也没有付费功能；如未来引入收费功能，会提前在站内说明，不会追溯收费。",
+      `${SITE.siteName} 是面向中文初学者的免费日语学习服务，供个人学习使用。目前不收费，也没有付费功能；如未来引入收费功能，会提前在站内说明，不会追溯收费。`,
     ],
   },
   {
@@ -139,7 +140,7 @@ export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
   const sections = isPrivacy ? PRIVACY : TERMS;
 
   useEffect(() => {
-    document.title = `${title} · Tsumiki 積み木`;
+    document.title = `${title} · ${SITE.siteNameShort} ${SITE.brandGlyph}`;
   }, [title]);
 
   return (
@@ -147,7 +148,7 @@ export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
       <header className="mx-auto flex w-full max-w-3xl items-baseline justify-between px-6 pt-5">
         <a href="/" className="flex items-center gap-2.5 text-lg font-semibold">
           <span aria-hidden className="jp-serif block-hard-sm flex h-9 w-9 items-center justify-center rounded-[4px] bg-[var(--seal)] text-lg font-bold text-white">つ</span>
-          <span className="jp-serif">積み木</span> <span className="text-[var(--dim)]">Tsumiki</span>
+          <span className="jp-serif">{SITE.brandGlyph}</span> <span className="text-[var(--dim)]">{SITE.siteNameShort}</span>
         </a>
         <a
           href="/"

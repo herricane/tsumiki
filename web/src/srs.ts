@@ -30,6 +30,7 @@ import {
   type Lesson,
   type RawExercise,
 } from "./content";
+import { FEATURES, SITE } from "./site-config";
 
 export type KpKind = "kana" | "word" | "grammar";
 
@@ -729,7 +730,7 @@ export function generateReviewRaw(
       return {
         ...baseRaw(kp),
         type: "choice_ja",
-        prompt_zh: `“${kp.meaningZh}”用日语怎么说？`,
+        prompt_zh: `“${kp.meaningZh}”用${SITE.targetLanguageName}怎么说？`,
         options: shuffled(
           [kp.label, ...distractors(kp, (p) => p.label, seed, learnedLessonIndex)],
           `${seed}:opts`,
@@ -808,7 +809,7 @@ export function generateReviewRaw(
 // mistake book like any other question. `salt` re-rolls drill type
 // and distractors per session; the count is salt-independent.
 export function kanaCoverageRaws(lesson: Lesson, salt: number): RawExercise[] {
-  if (lesson.type !== "kana") return [];
+  if (!FEATURES.kana || lesson.type !== "kana") return [];
   const newKana = (KPS_BY_LESSON.get(lesson.id) ?? []).filter(
     (kp) => kp.kind === "kana",
   );
@@ -960,7 +961,7 @@ function reinforceRaw(
     return {
       ...base,
       type: "choice_ja",
-      prompt_zh: `“${kp.meaningZh}”用日语怎么说？`,
+      prompt_zh: `“${kp.meaningZh}”用${SITE.targetLanguageName}怎么说？`,
       options: shuffled(
         [kp.label, ...distractors(kp, (p) => p.label, seed, kp.lessonIndex)],
         `${seed}:opts`,

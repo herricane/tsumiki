@@ -22,7 +22,9 @@ database_name = "tsumiki"
 database_id = "3dcfcdab-26c3-42b9-a468-49d39ec55538"
 
 [vars]
-APP_NAME = "Tsumiki · 積み木"
+APP_NAME = "積み木 Tsumiki"
+APP_ORIGIN = "https://tsumiki.top"
+APP_SHORT_NAME = "Tsumiki"
 # KP catalog hash of the shipped content (web KP_CATALOG_HASH);
 # update with every content release or retire/restore pauses safely.
 CURRENT_CATALOG_HASH = "864:1mf93dd"
@@ -63,3 +65,29 @@ crons = ["17 20 * * *"]
 
 [observability]
 enabled = true
+
+# Preview environment (foundation branch): isolated D1, no custom
+# domains, no production secrets. Deploy with:
+#   SITE_PREVIEW=1 npm run build && npx wrangler deploy --config wrangler.toml --env preview
+# Hard gate: never point this at the production database.
+[env.preview]
+name = "tsumiki-preview"
+workers_dev = true
+routes = []
+
+[env.preview.assets]
+directory = "web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "tsumiki-preview"
+database_id = "772d6e4c-d0bd-4a1a-be27-0cf2d0d3ea4e"
+
+[env.preview.vars]
+APP_NAME = "積み木 Tsumiki"
+APP_SHORT_NAME = "Tsumiki"
+APP_ORIGIN = "https://tsumiki-preview.xu6648.workers.dev"
+CURRENT_CATALOG_HASH = "864:1mf93dd"

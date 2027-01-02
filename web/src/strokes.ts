@@ -11,7 +11,7 @@ let cache: Promise<Record<string, StrokeData>> | null = null;
 
 export function loadStrokes(): Promise<Record<string, StrokeData>> {
   if (!cache) {
-    cache = import("./strokes.json").then((mod) => {
+    cache = import("./strokes-pack").then((m) => m.loadStrokesJson()).then((mod) => {
       const root = (mod.default ?? {}) as Record<
         string,
         { viewBox?: string; paths?: string[] }

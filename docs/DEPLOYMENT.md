@@ -1,6 +1,6 @@
 # 部署与开发文档
 
-本文承接 README 移出的细节：目录结构、本地运行、Cloudflare 部署、登录与安全设计、API 一览与部署包说明。产品介绍见 [README](../README.md)。
+本文承接 README 移出的细节：目录结构、本地运行、Cloudflare 部署、登录与安全设计、API 一览与部署包说明。产品介绍见 [README](../README.md)。基于本项目二次开发其他语言见 [FORKING.md](FORKING.md)（独立文档）。
 
 ## 目录结构
 

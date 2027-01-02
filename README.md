@@ -61,3 +61,7 @@ React 19 + TypeScript + Tailwind CSS v4（前端）· Cloudflare Worker + D1（�
 
 - [隐私政策](https://tsumiki.top/privacy) · [用户协议](https://tsumiki.top/terms)：无广告、无第三方统计；数据导出与账号删除在设置页自助完成。
 - 问题与建议请走 [GitHub Issues](https://github.com/herricane/tsumiki/issues)，请勿在公开 Issue 中发布邮箱、密码等个人信息。
+
+## 基于本项目做其他语言
+
+引擎与语言内容解耦：改 `site.config.json`、填语言包即可 fork 出其他语言的学习站。见 [docs/FORKING.md](docs/FORKING.md) 与 [docs/LANGUAGE-PACK.md](docs/LANGUAGE-PACK.md)。

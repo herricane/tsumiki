@@ -1,3 +1,4 @@
+import sharedAchievements from "../../shared/achievements.json";
 // Learner-progress logic: a faithful port of the original server
 // actions to raw D1 queries, scoped per user. XP rules, streak rules,
 // achievement ranks and the SRS ladder are unchanged:
@@ -41,25 +42,11 @@ function levelStartXp(level: number): number {
 }
 
 // ---- Ranked achievements: nine tiers 青铜..英杰, never demote ----
-export const ACHIEVEMENT_THRESHOLDS = {
-  combo: [10, 20, 50, 100, 200, 350, 500, 750, 1000],
-  streak: [3, 7, 14, 30, 60, 100, 180, 365, 730],
-  xp: [100, 300, 700, 1500, 3000, 6000, 12000, 25000, 50000],
-  lessons: [1, 3, 6, 12, 25, 40, 55, 70, 100],
-  perfect: [1, 3, 5, 10, 20, 35, 50, 75, 100],
-  units: [1, 2, 3, 5, 7, 10, 14, 20, 30],
-  mistakes: [10, 25, 50, 100, 200, 400, 700, 1200, 2000],
-  srs: [30, 75, 150, 300, 600, 1200, 2500, 5000, 10000],
-  writing: [20, 50, 100, 200, 400, 700, 1200, 2000, 3500],
-  "daily-goal": [1, 3, 7, 14, 30, 60, 120, 250, 500],
-  listen: [20, 50, 100, 200, 400, 700, 1200, 2000, 3500],
-  speak: [3, 10, 25, 50, 100, 200, 400, 700, 1200],
-  kanji: [5, 10, 20, 35, 50, 80, 120, 200, 350],
-  words: [10, 25, 50, 100, 200, 350, 500, 800, 1200],
-  early: [1, 3, 7, 14, 30, 60, 120, 250, 500],
-  late: [1, 3, 7, 14, 30, 60, 120, 250, 500],
-} as const;
-export type AchievementId = keyof typeof ACHIEVEMENT_THRESHOLDS;
+export const ACHIEVEMENT_THRESHOLDS = sharedAchievements.thresholds as Record<
+  string,
+  number[]
+>;
+export type AchievementId = keyof typeof sharedAchievements.thresholds;
 export const ACHIEVEMENT_IDS = Object.keys(
   ACHIEVEMENT_THRESHOLDS,
 ) as AchievementId[];
@@ -383,7 +370,7 @@ function rankStateForValue(
   id: AchievementId,
   value: number,
 ): { rank: number; refreshCount: number } {
-  const thresholds = ACHIEVEMENT_THRESHOLDS[id];
+  const thresholds = ACHIEVEMENT_THRESHOLDS[id] ?? [];
   let rank = 0;
   for (const threshold of thresholds) {
     if (value >= threshold) rank++;
