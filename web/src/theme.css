@@ -237,6 +237,50 @@ body {
   transform: translateY(1px);
   box-shadow: none;
 }
+
+/* Hero kana blocks: decorative slow drift (small amplitude, per-block
+   phase via custom properties), no click action. Desktop hover
+   highlights with the former click-active fill; touch devices get
+   drift only. Reduced motion: fully static. */
+@keyframes kana-drift {
+  from {
+    transform: translate(var(--drift-base-x, 0px), 0);
+  }
+  to {
+    transform: translate(
+      calc(var(--drift-base-x, 0px) + var(--drift-x, 0px)),
+      var(--drift-y, -4px)
+    );
+  }
+}
+.kana-block {
+  animation: kana-drift var(--drift-dur, 7s) ease-in-out
+    var(--drift-delay, 0s) infinite alternate;
+  transition: background-color 0.18s ease, color 0.18s ease,
+    border-color 0.18s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (min-width: 1024px) {
+  .kana-offset {
+    --drift-base-x: 8px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .kana-block:hover {
+    background-color: var(--kana-hover-bg);
+    color: var(--kana-hover-fg);
+    border-color: transparent;
+    box-shadow: var(--block-shadow-sm);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kana-block {
+    animation: none;
+    transition: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .btn-block {
     transition: none;

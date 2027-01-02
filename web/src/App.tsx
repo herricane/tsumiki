@@ -1326,7 +1326,7 @@ function Home({
           progress on one quiet line of type, the level bar under it,
           then today's goal ring. Adjusting the goal and other
           settings happens on the settings page. */}
-      <section aria-label="学习状态" className="mt-11 lg:mt-0">
+      <section aria-label="学习状态" className="mt-7 lg:mt-0">
         {/* Anchor: level as the one big number, XP beside it, the
             progress bar as the section's main line. Streak / mistake
             book / achievements live in the top bar; completed-count
@@ -1364,7 +1364,7 @@ function Home({
           />
         </div>
 
-        <div className="mt-7 flex items-center gap-3.5">
+        <div className="mt-6 flex items-center gap-3.5">
           <DailyGoalRing
             size={44}
             todayXp={data.todayXp}
@@ -1392,7 +1392,7 @@ function Home({
           </div>
         </div>
         {data.knowledge.total > 0 && (
-          <div className="mt-7">
+          <div className="mt-6">
             <p className="flex items-center gap-2 text-[13px] font-medium text-[var(--dim)]">
               <span aria-hidden className="h-2 w-2 shrink-0 bg-[var(--yamabuki)]" />
               知识点
@@ -1429,7 +1429,7 @@ function Home({
       </div>
       </div>
 
-      <div className="mt-12 lg:mt-16">
+      <div className="mt-8 lg:mt-10">
       {/* Course map: units fold to one row (completed / future by
           default, the current unit open; manual toggles remembered).
           Inside an open unit, a winding path of circular nodes:
@@ -1799,7 +1799,7 @@ function DailyReviewRow({
   const { due, total, nextDueDate } = data.knowledge;
   if (total === 0) {
     return (
-      <p className="mt-8 max-w-[34em] text-sm leading-relaxed text-[var(--dim)]">
+      <p className="mt-5 max-w-[34em] text-sm leading-relaxed text-[var(--dim)]">
         完成第一课后，学过的假名、单词和语法会按间隔安排复习：答对拉长间隔，答错回到近期队列。
       </p>
     );
@@ -1809,7 +1809,7 @@ function DailyReviewRow({
       ? `${Number(nextDueDate.slice(5, 7))}月${Number(nextDueDate.slice(8, 10))}日`
       : null;
     return (
-      <p className="mt-8 flex items-center gap-2 text-[15px] text-[var(--dim)]" role="status">
+      <p className="mt-5 flex items-center gap-2 text-[15px] text-[var(--dim)]" role="status">
         <span aria-hidden className="h-2 w-2 shrink-0 bg-[var(--border)]" />
         今天没有到期复习{next && `，下次复习在 ${next}`}。
       </p>
@@ -1821,7 +1821,7 @@ function DailyReviewRow({
       type="button"
       onClick={onDailyReview}
       aria-label={`今日复习 ${round} 题，共 ${due} 个知识点到期`}
-      className="hvr-row mt-8 flex min-h-14 w-full items-center gap-3 px-2 py-3 text-left lg:max-w-[440px]"
+      className="hvr-row mt-5 flex min-h-14 w-full items-center gap-3 px-2 py-3 text-left lg:max-w-[440px]"
     >
       <span aria-hidden className="h-2.5 w-2.5 shrink-0 bg-[var(--vermilion)]" />
       <span className="min-w-0 flex-1">

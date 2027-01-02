@@ -7,7 +7,7 @@
 // Turnstile keys configured, /api/auth/providers returns a site key
 // and the login/register form shows the bot-check widget.
 
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiGet, apiPost } from "./api";
 import { siGithub, siGoogle } from "simple-icons";
 import { HomeIcon } from "./icons";
@@ -111,9 +111,11 @@ const FEATURES: [string, string][] = [
 ];
 
 // Hero demo previews: real lesson mechanics, not screenshots.
-// Clicking a kana block (or a tab) switches the preview; the three
-// demos are the product's differentiators — pitch line, stroke
-// order, kanji look-alikes that mislead Chinese readers.
+// Tabs switch the preview; the kana blocks beside it are pure
+// decoration (slow drift + hover highlight, no click action —
+// user feedback 2027-01-02). The three demos are the product's
+// differentiators — pitch line, stroke order, kanji look-alikes
+// that mislead Chinese readers.
 const DEMOS = [
   {
     tab: "音调高低线",
@@ -180,15 +182,30 @@ const BLOCK_FILLS = [
   "bg-[var(--block-yellow)] text-[var(--on-block-yellow)]",
   "bg-[var(--block-green)] text-[var(--on-block-green)]",
 ];
+// Hover highlight reuses the old click-active fills (block rotation,
+// seal vermilion for つ), passed to CSS as custom properties.
+const BLOCK_HOVER = [
+  ["var(--block-blue)", "var(--on-block-blue)"],
+  ["var(--block-yellow)", "var(--on-block-yellow)"],
+  ["var(--block-green)", "var(--on-block-green)"],
+] as const;
+// Per-block drift: small amplitudes, staggered phase/duration so the
+// column floats gently instead of bobbing in unison.
+const KANA_DRIFT = [
+  { x: 2, y: -4, dur: 6.4, delay: -0.8 },
+  { x: -3, y: -3, dur: 7.6, delay: -2.4 },
+  { x: 3, y: -5, dur: 5.8, delay: -4.1 },
+  { x: -2, y: -4, dur: 7.1, delay: -1.6 },
+  { x: 2, y: -3, dur: 6.9, delay: -5.3 },
+  { x: -3, y: -5, dur: 6.1, delay: -3.2 },
+  { x: 3, y: -4, dur: 7.9, delay: -0.4 },
+  { x: -2, y: -3, dur: 5.6, delay: -4.8 },
+  { x: 2, y: -5, dur: 7.3, delay: -2.9 },
+] as const;
 
 function Landing({ go }: { go: (v: View) => void }) {
   const [demo, setDemo] = useState(0);
-  const [activeKana, setActiveKana] = useState(3); // つ
   const d = DEMOS[demo] ?? DEMOS[0];
-  const pickKana = (i: number) => {
-    setActiveKana(i);
-    setDemo(i % DEMOS.length);
-  };
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-5">
@@ -238,8 +255,10 @@ function Landing({ go }: { go: (v: View) => void }) {
           </div>
 
           {/* Visual subject: a real answer preview beside the u-column
-              kana blocks. Blocks are buttons — tapping one switches
-              the demo. Phone: blocks fold to a wrapped row on top. */}
+              kana blocks. Blocks are decorative only — slow drift,
+              hover highlight on desktop, no click/tap action; the
+              tabs under the preview switch demos. Phone: blocks
+              fold to a wrapped row on top. */}
           <div className="flex flex-col-reverse gap-5 lg:flex-row lg:items-stretch lg:justify-end lg:gap-6">
             <div className="block-hard w-full max-w-md rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-6 lg:self-center">
               <p className="text-sm font-semibold text-[var(--yamabuki-text)]">{d.tag}</p>
@@ -280,20 +299,27 @@ function Landing({ go }: { go: (v: View) => void }) {
                 ))}
               </div>
             </div>
-            <div className="flex flex-wrap gap-2 lg:flex-col lg:flex-nowrap lg:justify-center" role="group" aria-label="假名积木，点一个切换演示">
+            <div className="flex flex-wrap gap-2 lg:flex-col lg:flex-nowrap lg:justify-center" aria-hidden="true">
               {KANA_COLUMN.map((k, i) => {
-                const active = i === activeKana;
+                const drift = KANA_DRIFT[i] ?? KANA_DRIFT[0];
+                const hover = k === "つ" ? ["var(--seal)", "#ffffff"] as const : (BLOCK_HOVER[i % 3] ?? BLOCK_HOVER[0]);
                 return (
-                  <button key={k} type="button" onClick={() => pickKana(i)}
-                    aria-label={`假名 ${k}，查看${DEMOS[i % DEMOS.length]?.tab}演示`}
-                    aria-pressed={active}
-                    className={`jp-serif flex h-11 w-11 items-center justify-center rounded-[4px] text-xl font-semibold transition-transform motion-reduce:transition-none lg:h-12 lg:w-12 lg:text-2xl ${
-                      active
-                        ? `${k === "つ" ? "bg-[var(--seal)] text-white" : BLOCK_FILLS[i % 3]} block-hard-sm`
+                  <span key={k}
+                    style={{
+                      "--drift-x": `${drift.x}px`,
+                      "--drift-y": `${drift.y}px`,
+                      "--drift-dur": `${drift.dur}s`,
+                      "--drift-delay": `${drift.delay}s`,
+                      "--kana-hover-bg": hover[0],
+                      "--kana-hover-fg": hover[1],
+                    } as CSSProperties}
+                    className={`kana-block ${i % 3 === 1 ? "kana-offset" : ""} jp-serif flex h-11 w-11 items-center justify-center rounded-[4px] text-xl font-semibold lg:h-12 lg:w-12 lg:text-2xl ${
+                      k === "つ"
+                        ? "block-hard-sm bg-[var(--seal)] text-white"
                         : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-                    } ${i % 3 === 1 ? "lg:translate-x-2" : ""}`}>
+                    }`}>
                     {k}
-                  </button>
+                  </span>
                 );
               })}
             </div>
