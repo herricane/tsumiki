@@ -199,11 +199,13 @@ function AchievementDemo() {
       <div className="flex items-center gap-4">
         <AchievementMedallion def={def} rank={rank} size={64} />
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-baseline gap-x-2.5">
-            <span className="jp-serif text-xl font-semibold">
-              <AchievementName def={def} />
-            </span>
-            <span className="text-sm font-semibold" style={{ color: rankInkColor(rank) }}>
+          {/* Same fixed three-row layout as the real wall: name /
+              rank+pips / condition (2027-01-02). */}
+          <p className="jp-serif text-xl font-semibold leading-snug">
+            <AchievementName def={def} />
+          </p>
+          <p className="mt-1.5 flex items-center gap-3">
+            <span className="text-sm font-semibold leading-none" style={{ color: rankInkColor(rank) }}>
               黄金
             </span>
             <span aria-hidden className="flex items-center gap-1">
@@ -213,12 +215,12 @@ function AchievementDemo() {
               ))}
             </span>
           </p>
-          <p className="mt-0.5 text-sm text-[var(--dim)]">{def.condition}</p>
-          <span aria-hidden className="mt-2.5 block h-[3px] bg-[var(--border)]">
+          <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{def.condition}</p>
+          <span aria-hidden className="mt-3 block h-[3px] bg-[var(--border)]">
             <span className="block h-full" style={{ width: `${progress}%`, background: rankInkColor(rank) }} />
           </span>
           <p className="mt-1.5 text-sm tabular-nums text-[var(--dim)]">
-            当前 {value} 连对 · 距{RANK_NAMES[rank]}（{nextTarget} 连对）还差 {nextTarget - value}
+            {value} 连对 · 距{RANK_NAMES[rank]} {nextTarget}，还差 {nextTarget - value}
           </p>
         </div>
       </div>

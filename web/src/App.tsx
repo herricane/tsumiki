@@ -1989,8 +1989,7 @@ function AchievementsView({
         </span>
       </div>
       <p className="mt-3 max-w-lg text-base leading-relaxed text-[var(--dim)]">
-        每个成就都有九个段位，印章颜色随段位而变。段位只升不降；登顶英杰之后印章带上
-        ∞，每再进一步都会刷新庆祝。
+        九个段位，印章颜色随段位而变；只升不降，登顶英杰带 ∞ 并持续刷新。
       </p>
       {/* The nine tiers, as a legend of seals */}
       <ol
@@ -2046,12 +2045,12 @@ function AchievementsView({
                 ? Math.min(1, Math.max(0, (value - reachedAt) / (nextTarget - reachedAt)))
                 : 0;
           const valueLine = !unlocked
-            ? `当前 ${value} ${def.unit} · 距青铜（${nextTarget} ${def.unit}）还差 ${nextTarget - value}`
+            ? `${value} ${def.unit} · 距青铜 ${nextTarget}，还差 ${nextTarget - value}`
             : rank >= 9
-              ? `英杰 ∞${refreshCount > 0 ? ` · 已刷新 ${refreshCount} 次` : ""} · 当前 ${value} ${def.unit} · 下次刷新 ${nextTarget} ${def.unit}，还差 ${nextTarget - value}`
+              ? `${value} ${def.unit}${refreshCount > 0 ? ` · ∞ 已刷新 ${refreshCount} 次` : ""} · 下次刷新 ${nextTarget}，还差 ${nextTarget - value}`
               : dipped
-                ? `当前 ${value} ${def.unit} · 数值回落后段位保持，距${rankName(nextRank)}（${nextTarget} ${def.unit}）还差 ${nextTarget - value}`
-                : `当前 ${value} ${def.unit} · 距${rankName(nextRank)}（${nextTarget} ${def.unit}）还差 ${nextTarget - value}`;
+                ? `${value} ${def.unit} · 数值回落，段位保持 · 距${rankName(nextRank)} ${nextTarget}，还差 ${nextTarget - value}`
+                : `${value} ${def.unit} · 距${rankName(nextRank)} ${nextTarget}，还差 ${nextTarget - value}`;
           return (
             <li
               key={def.id}
@@ -2060,22 +2059,25 @@ function AchievementsView({
             >
               <AchievementMedallion def={def} rank={rank} size={58} />
               <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-baseline gap-x-2.5">
-                  <span
-                    className={`jp-serif text-xl font-semibold ${unlocked ? "" : "text-[var(--dim)]"}`}
-                  >
-                    <AchievementName def={def} />
-                  </span>
+                {/* Fixed three-row layout (2027-01-02): name / rank+pips /
+                    condition, so pips never wrap between text lines and
+                    every achievement keeps the same rhythm. */}
+                <span
+                  className={`jp-serif block text-xl font-semibold leading-snug ${unlocked ? "" : "text-[var(--dim)]"}`}
+                >
+                  <AchievementName def={def} />
+                </span>
+                <span className="mt-1.5 flex items-center gap-3">
                   {unlocked ? (
                     <span
-                      className="text-sm font-semibold"
+                      className="text-sm font-semibold leading-none"
                       style={{ color: rankInkColor(rank) }}
                     >
                       {rankName(rank)}
                       {rank >= 9 && " ∞"}
                     </span>
                   ) : (
-                    <span className="text-sm text-[var(--dim)]">未解锁</span>
+                    <span className="text-sm leading-none text-[var(--dim)]">未解锁</span>
                   )}
                   {/* Tier pips: nine dots, filled to the current tier */}
                   <span aria-hidden className="flex items-center gap-1">
@@ -2091,14 +2093,14 @@ function AchievementsView({
                     ))}
                   </span>
                 </span>
-                <span className="mt-0.5 block text-sm leading-relaxed text-[var(--dim)]">
+                <span className="mt-1.5 block text-sm leading-relaxed text-[var(--dim)]">
                   {def.condition}
                   {def.id === "combo" && data.currentCombo >= 3
                     ? ` · 当前连对 ${data.currentCombo}`
                     : ""}
                 </span>
                 <span
-                  className="mt-2.5 block h-[3px] bg-[var(--border)]"
+                  className="mt-3 block h-[3px] bg-[var(--border)]"
                   role="progressbar"
                   aria-valuenow={Math.round(progress * 100)}
                   aria-valuemin={0}

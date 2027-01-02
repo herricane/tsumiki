@@ -63,7 +63,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "連",
     name: "連勝",
     kana: "れんしょう",
-    condition: "连续答对，跨轮次累计，答错清零",
+    condition: "连续答对（跨轮次，答错清零）",
     unit: "连对",
     thresholds: [10, 20, 50, 100, 200, 350, 500, 750, 1000],
   },
@@ -72,7 +72,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "継",
     name: "継続",
     kana: "けいぞく",
-    condition: "连续学习天数，取历史最长",
+    condition: "连续学习天数（历史最长）",
     unit: "天",
     thresholds: [3, 7, 14, 30, 60, 100, 180, 365, 730],
   },
@@ -81,7 +81,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "精",
     name: "精進",
     kana: "しょうじん",
-    condition: "累计获得的经验",
+    condition: "累计经验",
     unit: "经验",
     thresholds: [100, 300, 700, 1500, 3000, 6000, 12000, 25000, 50000],
   },
@@ -90,7 +90,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "歩",
     name: "歩み",
     kana: "あゆみ",
-    condition: "完成的课程",
+    condition: "完成课程",
     unit: "课",
     thresholds: [1, 3, 6, 12, 25, 40, 55, 70, 100],
   },
@@ -99,7 +99,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "満",
     name: "満点",
     kana: "まんてん",
-    condition: "一轮全部一次答对的次数",
+    condition: "一轮全对次数",
     unit: "次",
     thresholds: [1, 3, 5, 10, 20, 35, 50, 75, 100],
   },
@@ -108,7 +108,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "走",
     name: "完走",
     kana: "かんそう",
-    condition: "完整学完的单元",
+    condition: "学完单元",
     unit: "个单元",
     thresholds: [1, 2, 3, 5, 7, 10, 14, 20, 30],
   },
@@ -117,7 +117,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "故",
     name: "温故",
     kana: "おんこ",
-    condition: "复习时答对的错题",
+    condition: "复习答对的错题",
     unit: "道",
     thresholds: [10, 25, 50, 100, 200, 400, 700, 1200, 2000],
   },
@@ -126,7 +126,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "憶",
     name: "記憶",
     kana: "きおく",
-    condition: "间隔复习答对的知识点",
+    condition: "间隔复习答对知识点",
     unit: "个",
     thresholds: [30, 75, 150, 300, 600, 1200, 2500, 5000, 10000],
   },
@@ -135,7 +135,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "書",
     name: "書道",
     kana: "しょどう",
-    condition: "写字练习的字数",
+    condition: "写字练习字数",
     unit: "字",
     thresholds: [20, 50, 100, 200, 400, 700, 1200, 2000, 3500],
   },
@@ -144,7 +144,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "日",
     name: "日課",
     kana: "にっか",
-    condition: "达成每日经验目标的天数",
+    condition: "达成每日目标天数",
     unit: "天",
     thresholds: [1, 3, 7, 14, 30, 60, 120, 250, 500],
   },
@@ -153,7 +153,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "聴",
     name: "聴解",
     kana: "ちょうかい",
-    condition: "听力题一次答对的累计数",
+    condition: "听力题一次答对",
     unit: "道",
     thresholds: [20, 50, 100, 200, 400, 700, 1200, 2000, 3500],
   },
@@ -162,7 +162,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "発",
     name: "発音",
     kana: "はつおん",
-    condition: "跟读通过的次数（识别判定或录音自评）",
+    condition: "跟读通过次数",
     unit: "次",
     thresholds: [3, 10, 25, 50, 100, 200, 400, 700, 1200],
   },
@@ -171,7 +171,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "漢",
     name: "漢字",
     kana: "かんじ",
-    condition: "已掌握单词中出现的汉字（复习间隔达 30 天）",
+    condition: "已掌握单词中的汉字（间隔≥30天）",
     unit: "个",
     thresholds: [5, 10, 20, 35, 50, 80, 120, 200, 350],
   },
@@ -180,7 +180,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "単",
     name: "単語",
     kana: "たんご",
-    condition: "已掌握的单词（复习间隔达 30 天）",
+    condition: "已掌握单词（间隔≥30天）",
     unit: "个",
     thresholds: [10, 25, 50, 100, 200, 350, 500, 800, 1200],
   },
@@ -189,7 +189,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "早",
     name: "早起き",
     kana: "はやおき",
-    condition: "早上 8 点前完成一轮学习的天数",
+    condition: "早上 8 点前学习天数",
     unit: "天",
     thresholds: [1, 3, 7, 14, 30, 60, 120, 250, 500],
   },
@@ -198,7 +198,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     glyph: "夜",
     name: "夜更かし",
     kana: "よふかし",
-    condition: "晚上 10 点后完成一轮学习的天数",
+    condition: "晚上 10 点后学习天数",
     unit: "天",
     thresholds: [1, 3, 7, 14, 30, 60, 120, 250, 500],
   },
@@ -279,7 +279,7 @@ export function achievementDisplayName(def: AchievementDef): string {
 // so it reads as an annotation beside the seal, not a second title.
 export function AchievementName({ def }: { def: AchievementDef }) {
   return (
-    <>
+    <span lang="ja">
       {def.name}
       <span aria-hidden className="font-normal text-[var(--dim)]">
         ・
@@ -287,7 +287,7 @@ export function AchievementName({ def }: { def: AchievementDef }) {
       <span className="jp text-[0.72em] font-normal tracking-wide text-[var(--dim)]">
         {def.kana}
       </span>
-    </>
+    </span>
   );
 }
 
