@@ -14,7 +14,7 @@ import {
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiPost, apiGet} from "./api";
-import { HomeIcon, LogoutIcon, NotebookIcon, SettingsIcon } from "./icons";
+import { HomeIcon, LogoutIcon, NotebookIcon, SettingsIcon, StreakFlameIcon } from "./icons";
 import {
   UNITS,
   ALL_LESSONS,
@@ -894,14 +894,16 @@ function StickyBackBar({
         <button
           type="button"
           onClick={onBack}
-          className="hvr-link pointer-events-auto -ml-1 flex min-h-8 items-center gap-1 text-[13px] font-medium text-[var(--dim)]"
+          aria-label={label}
+          title={label}
+          className="hvr-link pointer-events-auto -ml-2 flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-[var(--dim)]"
         >
           {label === "首页" ? (
-            <HomeIcon />
+            <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center"><HomeIcon /></span>
           ) : (
             <span aria-hidden className="text-lg leading-none">‹</span>
-          )}{" "}
-          {label}
+          )}
+          <span aria-hidden className="hidden md:inline">{label}</span>
         </button>
         {right}
       </div>
@@ -1149,9 +1151,9 @@ function Home({
             role="img"
             aria-label={`连续学习 ${data.streak} 天`}
             title={`连续学习 ${data.streak} 天`}
-            className="flex min-h-11 items-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)]"
+            className="flex min-h-11 items-center gap-1.5 px-2 text-[13px] font-medium text-[var(--dim)]"
           >
-            <FlameIcon size={15} lit={data.streak > 0} />
+            <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center"><StreakFlameIcon lit={data.streak > 0} /></span>
             <span aria-hidden className="font-semibold tabular-nums text-[var(--text)]">{data.streak}</span>
             <span aria-hidden className="hidden md:inline">天</span>
           </span>
@@ -1161,9 +1163,9 @@ function Home({
             disabled={reviewPending || data.mistakeCount === 0}
             aria-label={data.mistakeCount > 0 ? `错题本，复习错题 ${data.mistakeCount} 题` : "错题本，暂无错题"}
             title="复习错题"
-            className="hvr-link pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)] disabled:opacity-50"
+            className="hvr-link pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-[var(--dim)] disabled:opacity-50"
           >
-            <NotebookIcon />
+            <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center"><NotebookIcon /></span>
             <span aria-hidden className="hidden md:inline">错题本</span>
             {data.mistakeCount > 0 && (
               <span aria-hidden className="font-semibold tabular-nums text-[var(--vermilion)]">{data.mistakeCount}</span>
@@ -1174,13 +1176,13 @@ function Home({
             onClick={onOpenAchievements}
             aria-label={`成就墙，已解锁 ${unlockedCount} 个成就，共 ${ACHIEVEMENTS.length} 个${highestRank > 0 ? `，最高段位${rankName(highestRank)}` : ""}`}
             title="成就墙"
-            className="hvr-link pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)]"
+            className="hvr-link pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-[var(--dim)]"
           >
             {/* Seal color = highest tier reached (no tier text in the
                 bar; the aria-label names it). Rank 0 stays gray. */}
             <span
               aria-hidden
-              className={`jp-serif flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${highestRank >= 1 ? "" : "border border-[var(--border)] text-[var(--dim)] opacity-60"}`}
+              className={`jp-serif flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] leading-none ${highestRank >= 1 ? "" : "border border-[var(--border)] text-[var(--dim)] opacity-60"}`}
               style={highestRank >= 1 ? { background: rankColor(highestRank), color: onRankColor(highestRank) } : undefined}
             >賞</span>
             <span aria-hidden className="hidden md:inline">成就墙</span>
@@ -1191,10 +1193,11 @@ function Home({
           type="button"
           onClick={onOpenSettings}
           aria-label="设置"
-          className="hvr-link pointer-events-auto flex min-h-8 items-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)]"
+          title="设置"
+          className="hvr-link pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-[var(--dim)]"
         >
-          <SettingsIcon />
-          设置
+          <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center"><SettingsIcon /></span>
+          <span aria-hidden className="hidden md:inline">设置</span>
         </button>
         <button
           type="button"
@@ -1205,10 +1208,11 @@ function Home({
               .then(() => window.location.reload());
           }}
           aria-label="退出登录"
-          className="hvr-link pointer-events-auto -mr-2 flex min-h-8 items-center gap-1 px-2 text-[13px] font-medium text-[var(--dim)]"
+          title="退出登录"
+          className="hvr-link pointer-events-auto -mr-2 flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-[var(--dim)]"
         >
-          <LogoutIcon />
-          退出
+          <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center"><LogoutIcon /></span>
+          <span aria-hidden className="hidden md:inline">退出</span>
         </button>
         </div>
       </StickyTopBar>
