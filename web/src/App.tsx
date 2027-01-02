@@ -89,7 +89,7 @@ import {
 // feedback, 2027-01-01). 34px keeps the longest titles within two
 // lines at phone width.
 const LESSON_TITLE_CLASS =
-  "jp-serif text-[34px] font-semibold leading-snug md:text-[40px] lg:text-[44px]";
+  "zh-serif text-[34px] font-semibold leading-snug md:text-[40px] lg:text-[44px]";
 
 // Highest completed lesson index: the frontier for distractor and
 // verb pools (skipped lessons are not learned material).
@@ -1278,7 +1278,7 @@ function Home({
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[15px]">
           <span>
             <span className="text-[var(--dim)]">等级 </span>
-            <span className="jp-serif text-[22px] font-semibold leading-none lg:text-[28px]">
+            <span className="zh-serif text-[22px] font-semibold leading-none lg:text-[28px]">
               {data.level}
             </span>
           </span>
@@ -1551,7 +1551,7 @@ function Home({
                     </span>
                   )}
                   <span
-                    className={`jp-serif min-w-0 truncate font-semibold leading-tight ${
+                    className={`zh-serif min-w-0 truncate font-semibold leading-tight ${
                       expanded
                         ? "text-[26px] lg:text-[32px]"
                         : "text-xl lg:text-2xl"
@@ -1693,7 +1693,7 @@ function Home({
                     }
                   >
                     <span
-                      className={`node-label jp-serif block text-base leading-snug md:text-[17px] lg:text-xl ${
+                      className={`node-label zh-serif block text-base leading-snug md:text-[17px] lg:text-xl ${
                         isCurrent ? "font-semibold" : ""
                       }`}
                     >
@@ -1998,7 +1998,7 @@ function AchievementsView({
         <h1 className="text-[28px] font-semibold leading-tight lg:text-[34px]">成就墙</h1>
         <span className="text-sm text-[var(--dim)]">
           已解锁{" "}
-          <span className="jp-serif text-xl font-semibold text-[var(--text)]">
+          <span className="zh-serif text-xl font-semibold text-[var(--text)]">
             {unlockedCount}
           </span>
           /{ACHIEVEMENTS.length}
@@ -2366,7 +2366,7 @@ function SettingsView({
               −
             </button>
             <span
-              className="jp-serif w-16 text-center text-[28px] font-semibold tabular-nums"
+              className="zh-serif w-16 text-center text-[28px] font-semibold tabular-nums"
               aria-label={`每日目标 ${data.dailyGoalXp} 经验`}
             >
               {data.dailyGoalXp}
@@ -3990,10 +3990,10 @@ function ResultView({
           {resultTitle}
         </h1>
         {lesson && (
-          <p className="jp-serif mt-1.5 text-lg text-[var(--dim)]">{lesson.title}</p>
+          <p className="zh-serif mt-1.5 text-lg text-[var(--dim)]">{lesson.title}</p>
         )}
         {!lesson && unitTitle && kind === "unit" && (
-          <p className="jp-serif mt-1.5 text-lg text-[var(--dim)]">{unitTitle}</p>
+          <p className="zh-serif mt-1.5 text-lg text-[var(--dim)]">{unitTitle}</p>
         )}
         {lesson?.canDo && (
           <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
@@ -4007,20 +4007,20 @@ function ResultView({
         {/* Three numbers, divided by hairlines, no boxes */}
         <div className="mx-auto mt-10 grid max-w-md grid-cols-3 lg:max-w-xl">
           <div className="px-2">
-            <p className="jp-serif text-[34px] font-semibold leading-none text-[var(--good)] lg:text-[44px]">
+            <p className="zh-serif text-[34px] font-semibold leading-none text-[var(--good)] lg:text-[44px]">
               {score}
               <span className="text-xl text-[var(--dim)]">/{result.total}</span>
             </p>
             <p className="mt-2 text-sm text-[var(--dim)]">答对</p>
           </div>
           <div className="border-x border-[var(--border)] px-2">
-            <p className="jp-serif text-[34px] font-semibold leading-none text-[var(--accent)] lg:text-[44px]">
+            <p className="zh-serif text-[34px] font-semibold leading-none text-[var(--accent)] lg:text-[44px]">
               +{saved.xpEarned}
             </p>
             <p className="mt-2 text-sm text-[var(--dim)]">经验值</p>
           </div>
           <div className="px-2">
-            <p className="jp-serif flex items-center justify-center gap-1.5 text-[34px] font-semibold leading-none lg:text-[44px]">
+            <p className="zh-serif flex items-center justify-center gap-1.5 text-[34px] font-semibold leading-none lg:text-[44px]">
               <FlameIcon size={22} lit={saved.streak > 0} />
               {saved.streak}
               <span className="text-xl font-normal text-[var(--dim)]">天</span>
@@ -4047,12 +4047,12 @@ function ResultView({
                 className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] py-2.5"
               >
                 <dt className="text-base">{row.label}</dt>
-                <dd className="jp-serif text-lg font-medium">+{row.xp}</dd>
+                <dd className="zh-serif text-lg font-medium">+{row.xp}</dd>
               </div>
             ))}
             <div className="flex items-baseline justify-between gap-3 border-b-2 border-[var(--text)] py-3">
               <dt className="text-base font-semibold">本轮合计</dt>
-              <dd className="jp-serif text-xl font-bold text-[var(--accent)]">
+              <dd className="zh-serif text-xl font-bold text-[var(--accent)]">
                 +{saved.xpEarned} 经验
               </dd>
             </div>
@@ -4077,7 +4077,7 @@ function ResultView({
 
         {saved.leveledUp && (
           <div className="feedback-in mx-auto mt-10 max-w-md lg:max-w-xl">
-            <p className="level-pop jp-serif text-[56px] font-semibold leading-none text-[var(--accent)]">
+            <p className="level-pop zh-serif text-[56px] font-semibold leading-none text-[var(--accent)]">
               Lv.{saved.level}
             </p>
             <p className="mt-2 text-lg font-semibold">

@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiGet, apiPost } from "./api";
+import { siGithub, siGoogle } from "simple-icons";
 import { HomeIcon } from "./icons";
 import {
   clearSnapshot,
@@ -101,8 +102,8 @@ function Landing({ go }: { go: (v: View) => void }) {
       </header>
       <main className="view-in mx-auto w-full max-w-5xl px-6 pb-safe">
         <section className="pt-14 md:pt-24">
-          <p className="jp-serif text-lg text-[var(--dim)]">つみき · 像搭积木一样学日语</p>
-          <h1 className="jp-serif mt-3 max-w-3xl text-[40px] font-semibold leading-tight md:text-[56px]">
+          <p className="zh-serif text-lg text-[var(--dim)]"><span className="jp-serif">つみき</span> · 像搭积木一样学日语</p>
+          <h1 className="zh-serif mt-3 max-w-3xl text-[40px] font-semibold leading-tight md:text-[56px]">
             一课一块，<br />把日语搭起来。
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-[var(--dim)]">
@@ -127,14 +128,14 @@ function Landing({ go }: { go: (v: View) => void }) {
           <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
             {FEATURES.map(([title, body]) => (
               <div key={title}>
-                <h2 className="jp-serif text-xl font-semibold">{title}</h2>
+                <h2 className="zh-serif text-xl font-semibold">{title}</h2>
                 <p className="mt-2 leading-relaxed text-[var(--dim)]">{body}</p>
               </div>
             ))}
           </div>
         </section>
         <section className="mt-20 border-t border-[var(--border)] py-10">
-          <p className="jp-serif text-2xl font-semibold">66 课 · 969 题 · 五十音到 N5 全程</p>
+          <p className="zh-serif text-2xl font-semibold">66 课 · 969 题 · 五十音到 N5 全程</p>
           <p className="mt-2 max-w-2xl leading-relaxed text-[var(--dim)]">
             假名、判断句、形容词、动词活用、比较、授受与自他——按 OpenJLPT N5 词表，674 词全覆盖，按语法阶梯一课一课往上搭，进度在手机和电脑之间同步。
           </p>
@@ -153,6 +154,18 @@ function Landing({ go }: { go: (v: View) => void }) {
   );
 }
 
+
+// Brand marks from simple-icons (standard library, not hand-drawn).
+// Google in its brand blue, GitHub monochrome in currentColor, per
+// each brand's single-color usage guidance.
+function BrandIcon({ path, color }: { path: string; color?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+      fill={color ?? "currentColor"} className="shrink-0">
+      <path d={path} />
+    </svg>
+  );
+}
 
 // Optional Turnstile bot check. Rendered only when the Worker
 // reports a site key; without keys this component never mounts and
@@ -207,7 +220,7 @@ function TurnstileWidget({
     // onToken is stable enough (setState); re-render only per site key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteKey]);
-  return <div ref={boxRef} className="mt-5" aria-label="人机验证" />;
+  return <div ref={boxRef} className="mt-4" aria-label="人机验证" />;
 }
 
 function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: (v: View) => void }) {
@@ -273,18 +286,18 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
   }
 
   const inputClass =
-    "mt-2 min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+    "mt-1.5 min-h-11 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
   const primaryClass =
-    "hvr-primary mt-6 min-h-12 w-full bg-[var(--accent)] px-6 py-3.5 text-base font-medium text-[var(--on-accent)] disabled:opacity-50";
+    "hvr-primary mt-5 min-h-11 w-full bg-[var(--accent)] px-6 py-3 text-base font-medium text-[var(--on-accent)] disabled:opacity-50";
 
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
-      <main className="view-in mx-auto w-full max-w-md px-6 pb-safe pt-16 md:pt-24">
+      <main className="view-in mx-auto w-full max-w-md px-6 pb-safe pt-10 md:pt-14">
         <button type="button" onClick={() => go("home")} className="hvr-link flex min-h-11 items-center gap-1.5 text-base text-[var(--accent)]"><HomeIcon /> Tsumiki 首页</button>
-        <h1 className="jp-serif mt-4 text-[34px] font-semibold leading-snug">
+        <h1 className="zh-serif mt-2 text-[32px] font-semibold leading-snug">
           {mode === "register" ? "注册账号" : "登录"}
         </h1>
-        <p className="mt-3 text-base leading-relaxed text-[var(--dim)]">
+        <p className="mt-2 text-base leading-relaxed text-[var(--dim)]">
           用邮箱注册登录，学习进度在手机和电脑之间同步。
           {mode === "register" && "目前暂不支持邮箱找回密码，请妥善保存你的密码。"}
         </p>
@@ -308,16 +321,16 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
           </div>
         ) : null}
 
-        <form onSubmit={submitPassword} className="mt-10">
+        <form onSubmit={submitPassword} className="mt-6">
           <label htmlFor="login-email" className="text-base font-medium">邮箱</label>
           <input id="login-email" type="email" autoComplete="email" required value={email}
             onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={inputClass} />
-          <label htmlFor="login-password" className="mt-5 block text-base font-medium">密码</label>
+          <label htmlFor="login-password" className="mt-4 block text-base font-medium">密码</label>
           <input id="login-password" type="password" required minLength={8} value={password}
             autoComplete={mode === "register" ? "new-password" : "current-password"}
             onChange={(e) => setPassword(e.target.value)} placeholder="至少 8 位" className={inputClass} />
           {mode === "register" && (
-            <div className="mt-5 flex min-h-11 items-start gap-2.5">
+            <div className="mt-4 flex min-h-11 items-start gap-2.5">
               <input id="register-agree" type="checkbox" checked={agreed}
                 onChange={(e) => setAgreed(e.target.checked)}
                 className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]" />
@@ -337,14 +350,26 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
           </button>
           <button type="button" disabled={busy}
             onClick={() => { const next = mode === "login" ? "register" : "login"; setMode(next); window.history.pushState(null, "", `/${next}`); setError(""); }}
-            className="hvr-link mt-4 min-h-11 text-base text-[var(--accent)] underline underline-offset-4">
+            className="hvr-link mt-2 inline-flex min-h-11 items-center text-base text-[var(--accent)] underline underline-offset-4">
             {mode === "login" ? "还没有账号？注册" : "已有账号？登录"}
           </button>
         </form>
         {(providers.google || providers.github) && (
-          <div className="mt-8 border-t border-[var(--border)] pt-6">
-            {providers.google && <a href="/api/auth/oauth/google" onClick={(e) => { if (mode === "register" && !agreed) { e.preventDefault(); setError("请先阅读并同意《用户协议》和《隐私政策》。"); } }} className="mt-3 block min-h-12 border border-[var(--border)] px-6 py-3.5 text-center text-base">用 Google 账号登录</a>}
-            {providers.github && <a href="/api/auth/oauth/github" onClick={(e) => { if (mode === "register" && !agreed) { e.preventDefault(); setError("请先阅读并同意《用户协议》和《隐私政策》。"); } }} className="mt-3 block min-h-12 border border-[var(--border)] px-6 py-3.5 text-center text-base">用 GitHub 账号登录</a>}
+          <div className="mt-6 flex gap-3 border-t border-[var(--border)] pt-5">
+            {providers.google && (
+              <a href="/api/auth/oauth/google" aria-label="用 Google 账号登录"
+                onClick={(e) => { if (mode === "register" && !agreed) { e.preventDefault(); setError("请先阅读并同意《用户协议》和《隐私政策》。"); } }}
+                className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap border border-[var(--border)] px-4 py-2.5 text-base">
+                <BrandIcon path={siGoogle.path} color={`#${siGoogle.hex}`} /> Google
+              </a>
+            )}
+            {providers.github && (
+              <a href="/api/auth/oauth/github" aria-label="用 GitHub 账号登录"
+                onClick={(e) => { if (mode === "register" && !agreed) { e.preventDefault(); setError("请先阅读并同意《用户协议》和《隐私政策》。"); } }}
+                className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap border border-[var(--border)] px-4 py-2.5 text-base">
+                <BrandIcon path={siGithub.path} /> GitHub
+              </a>
+            )}
           </div>
         )}
 
@@ -358,7 +383,7 @@ function LoginPage({ mode: initialMode, go }: { mode: "login" | "register"; go: 
             {error}
           </p>
         )}
-        <footer className="mt-14 flex flex-wrap gap-x-6 gap-y-2 border-t border-[var(--border)] py-6 text-sm text-[var(--dim)]">
+        <footer className="mt-10 flex flex-wrap gap-x-6 gap-y-2 border-t border-[var(--border)] py-6 text-sm text-[var(--dim)]">
           <a href="/privacy" className="hvr-link text-[var(--accent)]">隐私政策</a>
           <a href="/terms" className="hvr-link text-[var(--accent)]">用户协议</a>
         </footer>

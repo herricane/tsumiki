@@ -207,8 +207,9 @@ body {
     user-select: none;
   }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
-      "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
+      "Hiragino Sans", "Hiragino Sans GB", "Microsoft YaHei",
+      "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
     -webkit-tap-highlight-color: transparent;
   }
 }
@@ -218,11 +219,21 @@ body {
    portable and offline-friendly; Noto Serif JP is used when present. */
 .jp {
   font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP",
-    "Yu Gothic", "YuGothic", "Meiryo", sans-serif;
+    "Noto Sans CJK JP", "Yu Gothic", "YuGothic", "Meiryo",
+    "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 .jp-serif {
   font-family: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho",
-    "YuMincho", "Noto Serif JP", "Songti SC", serif;
+    "YuMincho", "Noto Serif JP", "Noto Serif CJK JP", "Songti SC", serif;
+}
+/* Chinese display text must NOT use .jp-serif: Japanese Mincho fonts
+   contain shared kanji （日/搭） but not simplified forms （语/课/积）,
+   so a Chinese headline mixes two fonts glyph by glyph and the
+   baselines visibly stagger. Chinese serif first keeps every glyph
+   from one source; kana inside such lines gets .jp-serif spans. */
+.zh-serif {
+  font-family: "Songti SC", "STSongti-SC-Regular", "SimSun", "NSimSun",
+    "Noto Serif SC", "Noto Serif CJK SC", serif;
 }
 
 /* Question areas that are read/tapped, not copied (e.g. 跟读）: no

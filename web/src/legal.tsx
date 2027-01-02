@@ -154,13 +154,13 @@ export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
         </a>
       </header>
       <main className="view-in mx-auto w-full max-w-3xl px-6 pb-safe">
-        <h1 className="jp-serif mt-10 text-[34px] font-semibold leading-snug md:mt-14 md:text-[40px]">
+        <h1 className="zh-serif mt-10 text-[34px] font-semibold leading-snug md:mt-14 md:text-[40px]">
           {title}
         </h1>
         <p className="mt-3 text-base text-[var(--dim)]">更新日期：{UPDATED}</p>
         {sections.map((section) => (
           <section key={section.title} className="mt-10 border-t border-[var(--border)] pt-6">
-            <h2 className="jp-serif text-xl font-semibold">{section.title}</h2>
+            <h2 className="zh-serif text-xl font-semibold">{section.title}</h2>
             {section.body.map((paragraph) => (
               <p key={paragraph.slice(0, 24)} className="mt-3 text-base leading-7 text-[var(--dim)]">
                 {paragraph.includes(ISSUES_LABEL) ? (
